@@ -1,3 +1,4 @@
+import { CouncilOperationalAccess } from '../auth/operational-access';
 import {
   Controller,
   Get,
@@ -15,6 +16,7 @@ import { UserRole } from '../users/entities/user-role.enum';
 import { AuditService } from './audit.service';
 import { AuditEntryDto } from './dto/audit.dto';
 
+@CouncilOperationalAccess()
 @ApiTags('audit')
 @UseGuards(AuthGuard)
 @Controller('audit')

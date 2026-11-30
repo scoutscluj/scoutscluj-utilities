@@ -1,3 +1,4 @@
+import { hasOperationalAccess } from '$lib/auth/roles';
 import { managesActivity } from '$lib/auth/activity-access';
 import { resolve } from '$app/paths';
 import { hasRole } from '$lib/auth/roles';
@@ -32,6 +33,7 @@ const activityTypeLabels: Record<SidebarActivity['type'], string> = {
 
 export const canSee = (item: MenuItem, user: CurrentUser) =>
 	!item.disabled &&
+	(!item.requiresOperationalAccess || hasOperationalAccess(user)) &&
 	(!item.requiresAdultDocumentsAdmin || user.canManageAdultDocuments === true) &&
 	(!item.minRole || hasRole(user, item.minRole)) &&
 	(!item.anyRole || item.anyRole.some((role) => hasRole(user, role)));
@@ -75,6 +77,8 @@ export const menuHref = (href: AppHref) => {
 			return resolve('/admin/finance/payment-processor');
 		case '/admin/finance/guide':
 			return resolve('/admin/finance/guide');
+		case '/admin/council':
+			return resolve('/admin/council');
 		case '/admin/users':
 			return resolve('/admin/users');
 		case '/admin/notifications':
@@ -142,12 +146,10 @@ export const hasDepartment = (activity: SidebarActivity, department: SidebarActi
 	activity.departments.includes(department);
 
 export const canViewActivityAudit = (activity: SidebarActivity, user: CurrentUser) =>
-	managesActivity(activity, user) ||
-	hasRole(user, 'finance_manager') ||
-	hasRole(user, 'super_admin');
+	managesActivity(activity, user) || hasRole(user, 'finance_manager') || hasOperationalAccess(user);
 
 export const canManageActivity = (activity: SidebarActivity, user: CurrentUser) =>
-	managesActivity(activity, user) || hasRole(user, 'super_admin');
+	managesActivity(activity, user) || hasOperationalAccess(user);
 
 const formatDate = (value?: string) =>
 	value

@@ -27,3 +27,6 @@ export const formatRole = (role: UserRole) => {
 			return 'Super admin';
 	}
 };
+
+export const hasOperationalAccess = (user: CurrentUser | null | undefined) =>
+	user?.councilMember === true || hasRole(user, 'super_admin');

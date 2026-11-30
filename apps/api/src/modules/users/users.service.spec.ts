@@ -1,3 +1,8 @@
+import * as councilAccess from '../members/council-access';
+jest.mock('../members/entities/member.entity', () => ({
+  ScoutMember: 'members',
+  ScoutAssignment: 'assignments',
+}));
 jest.mock('@mikro-orm/core', () => {
   const chain: Record<string, jest.Mock> = {};
   for (const method of [
@@ -283,5 +288,32 @@ describe('UsersService role administration', () => {
       NotFoundException,
     );
     expect(em.flush).not.toHaveBeenCalled();
+  });
+});
+
+describe('current council session privileges', () => {
+  afterEach(() => jest.restoreAllMocks());
+  it('rechecks mandates on every session read and preserves independently assigned roles', async () => {
+    const user = createUser({ roles: [UserRole.Moderator] });
+    const { service, em } = createService(user);
+    Object.assign(em, { fork: () => em });
+    const decision = jest
+      .spyOn(councilAccess, 'hasCouncilAccess')
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false);
+    const council = await service.currentUser(user as never);
+    expect(council.councilMember).toBe(true);
+    expect(council.roles).toEqual(
+      expect.arrayContaining([
+        UserRole.Admin,
+        UserRole.FinanceManager,
+        UserRole.Moderator,
+      ]),
+    );
+    expect(council.roles).not.toContain(UserRole.SuperAdmin);
+    const ended = await service.currentUser(user as never);
+    expect(ended.councilMember).toBe(false);
+    expect(ended.roles).toEqual([UserRole.Moderator]);
+    expect(decision).toHaveBeenCalledTimes(2);
   });
 });

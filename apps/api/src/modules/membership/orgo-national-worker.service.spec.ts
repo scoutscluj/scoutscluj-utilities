@@ -1,3 +1,10 @@
+jest.mock('../members/entities/member.entity', () => ({
+  ScoutMember: 'member',
+  ScoutAssignment: 'assignment',
+}));
+jest.mock('../users/entities/orgo-connection.entity', () => ({
+  OrgoConnection: 'connection',
+}));
 jest.mock('@mikro-orm/core', () => ({
   RequestContext: { create: (_em: unknown, fn: () => unknown) => fn() },
 }));

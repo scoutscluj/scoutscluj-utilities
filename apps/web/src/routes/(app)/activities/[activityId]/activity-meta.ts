@@ -1,3 +1,4 @@
+import { hasOperationalAccess } from '$lib/auth/roles';
 import { managesActivity } from '$lib/auth/activity-access';
 import type { CurrentUser } from '$lib/auth/types';
 import type { Activity, ActivityDepartment, ActivityStatus, ActivityType } from './+layout.server';
@@ -60,7 +61,7 @@ export const filterActivityDepartments = (values: FormDataEntryValue[]): Activit
 		);
 
 export const canManageActivity = (activity: Activity, user: CurrentUser) =>
-	managesActivity(activity, user) || user.roles.includes('super_admin');
+	managesActivity(activity, user) || hasOperationalAccess(user);
 
 export const formatDate = (value?: string) =>
 	value

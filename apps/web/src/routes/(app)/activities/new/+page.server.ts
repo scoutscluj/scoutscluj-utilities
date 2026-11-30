@@ -1,3 +1,4 @@
+import { hasOperationalAccess } from '$lib/auth/roles';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { apiFetch } from '$lib/server/api';
 import { SESSION_COOKIE_NAME } from '$lib/server/cookies';
@@ -66,7 +67,7 @@ export const actions: Actions = {
 			!!locals.user &&
 			(activity.coordinatorId === locals.user.id ||
 				activity.administratorIds?.includes(locals.user.id) ||
-				locals.user.roles.includes('super_admin'));
+				hasOperationalAccess(locals.user));
 		redirect(
 			303,
 			canManage

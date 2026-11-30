@@ -7,7 +7,10 @@ import { MikroORM } from '@mikro-orm/postgresql';
 import { User } from '../src/modules/users/entities/user.entity';
 import { UserRole } from '../src/modules/users/entities/user-role.enum';
 import { OrgoConnection } from '../src/modules/users/entities/orgo-connection.entity';
-import { ScoutMember } from '../src/modules/members/entities/member.entity';
+import {
+  ScoutMember,
+  ScoutAssignment,
+} from '../src/modules/members/entities/member.entity';
 import { emptyProfile } from '../src/modules/members/member.types';
 import { AuditEntry } from '../src/modules/audit/entities/audit-entry.entity';
 import {
@@ -33,6 +36,7 @@ async function main() {
     User,
     OrgoConnection,
     ScoutMember,
+    ScoutAssignment,
     AuditEntry,
     AdultDocument,
     AdultDocumentFile,

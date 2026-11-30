@@ -1,3 +1,4 @@
+import { hasCouncilAccess } from '../members/council-access';
 import { EntityManager, EntityRepository } from '@mikro-orm/core';
 import { InjectRepository } from '@mikro-orm/nestjs';
 import {
@@ -181,7 +182,12 @@ export class UsersService {
     return { user: createdUser, wasCreated: true };
   }
 
-  serialize(user: User): CurrentUser {
+  async currentUser(user: User): Promise<CurrentUser> {
+    const council = await hasCouncilAccess(this.em.fork(), user.id);
+    return this.serialize(user, council);
+  }
+
+  serialize(user: User, councilMember = false): CurrentUser {
     const connection = user.orgoConnection;
 
     return {
@@ -193,12 +199,15 @@ export class UsersService {
       avatarUrl:
         profileImageUrl(connection?.profile?.profileImage) ??
         profileImageUrl(user.avatarUrl),
+      councilMember: !user.memberAccessDisabled && councilMember,
       roles: user.memberAccessDisabled
         ? []
         : [
             ...new Set([
               ...user.roles,
-              ...(user.councilAdmin ? [UserRole.Admin] : []),
+              ...(councilMember
+                ? [UserRole.Admin, UserRole.FinanceManager]
+                : []),
             ]),
           ],
       orgoConnection: connection

@@ -1,3 +1,4 @@
+import { hasCouncilAccess, validOrganizationMandates } from './council-access';
 import { admissionEvidence } from '../membership/admission-ledger';
 import {
   profileFields,
@@ -68,6 +69,88 @@ const denied = () => {
 @Injectable()
 export class MembersService {
   constructor(private readonly em: EntityManager) {}
+
+  private async requireCouncilManager(tx: EntityManager, user: CurrentUser) {
+    const account = await tx.findOneOrFail(
+      User,
+      { id: user.id },
+      { refresh: true },
+    );
+    if (
+      account.memberAccessDisabled ||
+      !account.roles.includes(UserRole.SuperAdmin)
+    )
+      throw new ForbiddenException(
+        'Doar superadministratorii pot modifica componența consiliului.',
+      );
+  }
+
+  async council(user: CurrentUser) {
+    const tx = this.em.fork();
+    const account = await tx.findOneOrFail(
+      User,
+      { id: user.id },
+      { refresh: true },
+    );
+    const canManage =
+      !account.memberAccessDisabled &&
+      account.roles.includes(UserRole.SuperAdmin);
+    if (!canManage && !(await hasCouncilAccess(tx, user.id))) denied();
+    const [members, accounts, assignments] = await Promise.all([
+      tx.find(ScoutMember, {}),
+      tx.find(User, {}),
+      tx.find(ScoutAssignment, {}),
+    ]);
+    const valid = new Set(
+      validOrganizationMandates(assignments, accounts, members).map(
+        (row) => row.id,
+      ),
+    );
+    const current = assignments.filter(
+      (row) => row.role === 'council' && !row.endedAt,
+    );
+    const mandates = current
+      .map((row) => ({
+        id: row.id,
+        memberId: row.memberId,
+        name:
+          members.find((member) => member.id === row.memberId)?.name ??
+          'Membru indisponibil',
+        expiresAt: row.expiresAt?.toISOString() ?? null,
+        active:
+          valid.has(row.id) &&
+          members.some(
+            (member) =>
+              member.id === row.memberId &&
+              member.status === 'active' &&
+              structureOf(member) === 'cluj' &&
+              accounts.some(
+                (account) =>
+                  account.id === member.accountId &&
+                  !account.memberAccessDisabled,
+              ),
+          ),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'ro'));
+    const candidates = canManage
+      ? members
+          .filter(
+            (member) =>
+              member.status === 'active' &&
+              structureOf(member) === 'cluj' &&
+              (memberAge(member.birthDate) ?? 0) >= 18 &&
+              accounts.some(
+                (account) =>
+                  account.id === member.accountId &&
+                  !account.memberAccessDisabled,
+              ) &&
+              !current.some((row) => row.memberId === member.id),
+          )
+          .map((member) => ({ id: member.id, name: member.name }))
+          .sort((a, b) => a.name.localeCompare(b.name, 'ro'))
+      : [];
+    return { canManage, mandates, candidates };
+  }
 
   async admissionScope(user: CurrentUser, tx = this.em.fork()) {
     const ctx = await this.context(tx, user);
@@ -164,7 +247,9 @@ export class MembersService {
       roles: [
         ...new Set([
           ...account.roles,
-          ...(account.councilAdmin ? [UserRole.Admin] : []),
+          ...((await hasCouncilAccess(tx, account.id))
+            ? [UserRole.Admin, UserRole.FinanceManager]
+            : []),
         ]),
       ],
     };
@@ -313,66 +398,24 @@ export class MembersService {
     // Imported Orgo mandates are trusted source roots; all local descendants retain parent links.
     const accounts = enabled ? await tx.find(User, {}) : [];
     const identities = enabled ? await tx.find(ScoutMember, {}) : [];
-    const centralActors = new Set(
-      accounts
-        .filter(
-          (a) =>
-            !a.memberAccessDisabled &&
-            a.centralMemberAdmin &&
-            a.roles.some((r) =>
-              [UserRole.Admin, UserRole.SuperAdmin].includes(r),
-            ) &&
-            identities.some(
-              (m) =>
-                m.accountId === a.id &&
-                m.status === 'active' &&
-                structureOf(m) === 'cluj',
-            ),
-        )
-        .map((a) => a.id),
-    );
-    const validByTime = activeMandates(allAssignments);
-    let previousSize = -1;
-    while (previousSize !== centralActors.size) {
-      previousSize = centralActors.size;
-      for (const mandate of validByTime.filter((a) => a.role === 'council')) {
-        if (mandate.orgoRoleId == null && !centralActors.has(mandate.actorId))
-          continue;
-        const identity = identities.find(
-          (m) =>
-            m.id === mandate.memberId &&
-            m.status === 'active' &&
-            structureOf(m) === 'cluj',
-        );
-        if (
-          identity?.accountId &&
-          accounts.some(
-            (a) => a.id === identity.accountId && !a.memberAccessDisabled,
-          )
-        )
-          centralActors.add(identity.accountId);
-      }
-    }
-    const activeAssignments = activeMandates(
-      allAssignments.filter(
-        (a) =>
-          a.parentAssignmentId ||
-          a.role === 'beneficiary' ||
-          a.orgoRoleId != null ||
-          centralActors.has(a.actorId),
-      ),
+    const activeAssignments = validOrganizationMandates(
+      allAssignments,
+      accounts,
+      identities,
     );
     let assignments = activeAssignments.filter(
       (a) => a.memberId === member?.id,
     );
     const homeStructureId = enabled && member ? structureOf(member) : null;
     const admin =
-      homeStructureId === 'cluj' &&
-      ((account.centralMemberAdmin &&
-        account.roles.some((r) =>
-          [UserRole.Admin, UserRole.SuperAdmin].includes(r),
-        )) ||
-        assignments.some((a) => a.role === 'council'));
+      !account.memberAccessDisabled &&
+      (account.roles.includes(UserRole.SuperAdmin) ||
+        (homeStructureId === 'cluj' &&
+          ((account.centralMemberAdmin &&
+            account.roles.some((r) =>
+              [UserRole.Admin, UserRole.SuperAdmin].includes(r),
+            )) ||
+            assignments.some((a) => a.role === 'council'))));
     const assignedUnits = await tx.find(ScoutUnit, {});
     assignments = assignments.filter(
       (a) =>
@@ -856,7 +899,13 @@ export class MembersService {
       notices,
       homeStructureId: ctx.homeStructureId,
       delegableRoles: ctx.admin
-        ? ['helper', 'leader', 'chief', 'structure_admin', 'council']
+        ? [
+            'helper',
+            'leader',
+            'chief',
+            'structure_admin',
+            ...(user.roles.includes(UserRole.SuperAdmin) ? ['council'] : []),
+          ]
         : ctx.structureIds.length
           ? ['chief']
           : ctx.assignments.some((a) => a.role === 'chief')
@@ -1774,7 +1823,10 @@ export class MembersService {
         await tx.findOneOrFail(LocalStructure, { id: structureId });
       const ctx = await this.context(tx, user);
       if (!this.inStructure(ctx, structureOf(m))) denied();
-      if (role === 'council' && structureOf(m) !== 'cluj') denied();
+      if (role === 'council') {
+        await this.requireCouncilManager(tx, user);
+        if (structureOf(m) !== 'cluj') denied();
+      }
       if (structureId && structureId !== structureOf(m)) denied();
       if (
         ['leader', 'helper'].includes(role) &&
@@ -1878,7 +1930,8 @@ export class MembersService {
           structureId,
           actorId: user.id,
         });
-      a.parentAssignmentId = parentMandate?.id ?? null;
+      a.parentAssignmentId =
+        role === 'council' ? null : (parentMandate?.id ?? null);
       const expiresAt = b.expiresAt ? new Date(dateValue(b.expiresAt)) : null;
       if (expiresAt && expiresAt <= new Date())
         throw new BadRequestException('Expirarea trebuie sa fie in viitor.');
@@ -1895,7 +1948,19 @@ export class MembersService {
       a.canSeeSensitive = b.canSeeSensitive === true;
       if (role === 'council' && m.accountId) {
         const account = await tx.findOneOrFail(User, { id: m.accountId });
+        if (account.memberAccessDisabled)
+          throw new BadRequestException('Contul membrului este dezactivat.');
         account.councilAdmin = true;
+        tx.create(AuditEntry, {
+          actorId: user.id,
+          action: 'council.add',
+          entityType: 'CouncilMandate',
+          entityId: a.id,
+          metadata: {
+            memberId: m.id,
+            expiresAt: a.expiresAt?.toISOString() ?? null,
+          },
+        });
       }
       // Responsibilities never change the primary category.
       this.queue(tx, m, user.id, 'roles', { assignmentId: a.id });
@@ -1911,6 +1976,7 @@ export class MembersService {
         memberId: id,
         endedAt: null,
       });
+      if (a.role === 'council') await this.requireCouncilManager(tx, user);
       if (a.role === 'beneficiary')
         throw new BadRequestException(
           'Folosește mutarea sau retragerea membrului.',
@@ -1933,6 +1999,14 @@ export class MembersService {
         const account = await tx.findOneOrFail(User, { id: m.accountId });
         account.councilAdmin = false;
       }
+      if (a.role === 'council')
+        tx.create(AuditEntry, {
+          actorId: user.id,
+          action: 'council.end',
+          entityType: 'CouncilMandate',
+          entityId: a.id,
+          metadata: { memberId: m.id },
+        });
       this.queue(tx, m, user.id, 'roles', { endedAssignmentId: a.id });
       return { id, result: { ok: true } };
     });

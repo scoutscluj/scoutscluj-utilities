@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { hasOperationalAccess } from '$lib/auth/roles';
+
 	import { managesActivity } from '$lib/auth/activity-access';
 	import type { CurrentUser } from '$lib/auth/types';
 	import type { Activity, ActivityDepartment } from './+layout.server';
@@ -13,7 +15,7 @@
 	let { activity, user, message }: Props = $props();
 
 	const canManageDepartments = $derived(
-		managesActivity(activity, user) || user.roles.includes('super_admin')
+		managesActivity(activity, user) || hasOperationalAccess(user)
 	);
 	const hasDepartment = (department: ActivityDepartment) =>
 		activity.departments.includes(department);

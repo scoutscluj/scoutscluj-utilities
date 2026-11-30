@@ -5,6 +5,7 @@ jest.mock('./entities/adult-document.entity', () => ({
 }));
 jest.mock('../members/entities/member.entity', () => ({
   ScoutMember: 'members',
+  ScoutAssignment: 'assignments',
 }));
 jest.mock('../users/entities/user.entity', () => ({ User: 'users' }));
 jest.mock('../users/entities/orgo-connection.entity', () => ({
@@ -75,6 +76,7 @@ describe('private adult document HTTP workflow', () => {
         category: index === 0 ? 'seniori' : 'scouteri',
       })),
       connections: [{ user: 10, orgoUserId: 999999 }],
+      assignments: [],
       documents: [],
       files: [],
       audits: [],
@@ -242,6 +244,41 @@ describe('private adult document HTTP workflow', () => {
         .expect(400);
   });
 
+  it('allows a current council mandate to view, download and validate, and revokes access in the same session', async () => {
+    const mandate = {
+      id: randomUUID(),
+      memberId: tables.members[1].id,
+      role: 'council',
+      actorId: 3,
+      endedAt: null,
+      expiresAt: null,
+    };
+    tables.assignments.push(mandate);
+    expect(tables.users[1].roles).toEqual([]);
+    const created = await upload().expect(201);
+    await http()
+      .get('/api/adult-documents/access')
+      .auth('2', { type: 'bearer' })
+      .expect(200, { admin: true });
+    await http().get(memberPath).auth('2', { type: 'bearer' }).expect(200);
+    await http()
+      .get(`/api/adult-documents/versions/${payload(created).id}/download`)
+      .auth('2', { type: 'bearer' })
+      .expect(200);
+    await http()
+      .post(`/api/adult-documents/versions/${payload(created).id}/review`)
+      .auth('2', { type: 'bearer' })
+      .send({ status: 'validated' })
+      .expect(201);
+    Object.assign(mandate, { expiresAt: new Date('2000-01-01') });
+    await http().get(memberPath).auth('2', { type: 'bearer' }).expect(403);
+    Object.assign(mandate, { expiresAt: null });
+    tables.users[1].memberAccessDisabled = true;
+    await http().get(memberPath).auth('2', { type: 'bearer' }).expect(403);
+    tables.users[1].memberAccessDisabled = false;
+    Object.assign(mandate, { endedAt: new Date() });
+    await http().get(memberPath).auth('2', { type: 'bearer' }).expect(403);
+  });
   it('preserves signed bytes, private caching, CIC validation, rejection reasons and old versions', async () => {
     const first = await upload().expect(201);
     const review = (id: string, body: Row) =>

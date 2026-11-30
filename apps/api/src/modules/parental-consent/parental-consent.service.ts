@@ -1,3 +1,4 @@
+import { hasOperationalAccess } from '../auth/operational-access';
 import { isActivityAdministrator } from '../activities/activity-access';
 import {
   PARENTAL_CONSENT_SCHEMA_VERSION,
@@ -1137,7 +1138,7 @@ export class ParentalConsentService {
     const activity = await this.requireReadableActivity(activityId);
     if (
       !isActivityAdministrator(activity, user.id) &&
-      !user.roles.includes(UserRole.SuperAdmin)
+      !hasOperationalAccess(user)
     ) {
       throw new ForbiddenException(
         'Nu poți administra acordul parental al acestei activități.',
@@ -1147,10 +1148,7 @@ export class ParentalConsentService {
   }
 
   private assertTemplateEditor(user: CurrentUser) {
-    if (
-      !user.roles.includes(UserRole.Admin) &&
-      !user.roles.includes(UserRole.SuperAdmin)
-    ) {
+    if (!user.roles.includes(UserRole.Admin) && !hasOperationalAccess(user)) {
       throw new ForbiddenException(
         'Nu ai acces la administrarea template-urilor parentale.',
       );
@@ -1158,7 +1156,7 @@ export class ParentalConsentService {
   }
 
   private assertSuperAdmin(user: CurrentUser) {
-    if (!user.roles.includes(UserRole.SuperAdmin)) {
+    if (!hasOperationalAccess(user)) {
       throw new ForbiddenException('Operațiunea necesită rolul super_admin.');
     }
   }

@@ -61,9 +61,14 @@ export const menuItems: MenuItem[] = [
 				href: '/admin/adult-documents',
 				requiresAdultDocumentsAdmin: true
 			},
+			{
+				label: 'Consiliul Centrului Local',
+				href: '/admin/council',
+				requiresOperationalAccess: true
+			},
 			{ label: 'Utilizatori', href: '/admin/users', minRole: 'super_admin' },
-			{ label: 'Audit', href: '/audit', minRole: 'super_admin' },
-			{ label: 'Notificări', href: '/admin/notifications', minRole: 'super_admin' }
+			{ label: 'Audit', href: '/audit', requiresOperationalAccess: true },
+			{ label: 'Notificări', href: '/admin/notifications', requiresOperationalAccess: true }
 		]
 	}
 ];

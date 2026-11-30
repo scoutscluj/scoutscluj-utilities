@@ -29,6 +29,11 @@ export class MembersController {
   ) {
     return this.members.dashboard(u);
   }
+  @Get('council') @Header('Cache-Control', 'private, no-store') council(
+    @CurrentUser() u: Actor,
+  ) {
+    return this.members.council(u);
+  }
   @Get('orgo') @Header('Cache-Control', 'private, no-store') orgoStatus(
     @CurrentUser() u: Actor,
   ) {

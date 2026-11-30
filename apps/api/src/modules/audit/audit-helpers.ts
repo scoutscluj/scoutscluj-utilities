@@ -1,3 +1,4 @@
+import { hasOperationalAccess } from '../auth/operational-access';
 import { isActivityAdministrator } from '../activities/activity-access';
 import { UserRole } from '../users/entities/user-role.enum';
 import type { CurrentUser } from '../users/users.types';
@@ -31,7 +32,7 @@ export const sanitizeAuditMetadata = (value: unknown): unknown => {
 };
 
 export const canViewGlobalAudit = (user: CurrentUser) =>
-  user.roles.includes(UserRole.SuperAdmin);
+  hasOperationalAccess(user);
 
 export const canViewActivityAudit = (
   user: CurrentUser,
@@ -39,4 +40,4 @@ export const canViewActivityAudit = (
 ) =>
   isActivityAdministrator(activity, user.id) ||
   user.roles.includes(UserRole.FinanceManager) ||
-  user.roles.includes(UserRole.SuperAdmin);
+  hasOperationalAccess(user);

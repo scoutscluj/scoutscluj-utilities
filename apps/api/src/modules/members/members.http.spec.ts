@@ -1246,7 +1246,71 @@ describe('member HTTP scope and lifecycle', () => {
       })
       .expect(400);
   });
+  it('allows only persisted superadmins to manage council membership', async () => {
+    const member = f.list('member').find((m) => m.id === childId)!;
+    member.birthDate = '1990-01-01';
+    await http().get('/members/council').set('x-actor', '2').expect(403);
+    await http()
+      .post(`/members/${childId}/assignments`)
+      .set('x-actor', '2')
+      .send({ role: 'council' })
+      .expect(403);
+    f.list('user').find((u) => u.id === 2)!.roles = ['super_admin'];
+    const before = await http()
+      .get('/members/council')
+      .set('x-actor', '2')
+      .expect(200);
+    expect((before.body as { candidates: unknown[] }).candidates).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: childId })]),
+    );
+    await http()
+      .post(`/members/${childId}/assignments`)
+      .set('x-actor', '2')
+      .send({ role: 'council' })
+      .expect(201);
+    const mandate = f.list('assignment').find((a) => a.role === 'council')!;
+    const council = await http()
+      .get('/members/council')
+      .set('x-actor', '3')
+      .expect(200);
+    expect((council.body as { canManage: boolean }).canManage).toBe(false);
+    expect((council.body as { candidates: unknown[] }).candidates).toEqual([]);
+    expect((council.body as { mandates: unknown[] }).mandates).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: mandate.id, active: true }),
+      ]),
+    );
+    await http()
+      .post(`/members/${childId}/assignments/${String(mandate.id)}/end`)
+      .set('x-actor', '3')
+      .send({})
+      .expect(403);
+    expect(f.list('audit')).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          action: 'council.add',
+          entityId: mandate.id,
+        }),
+      ]),
+    );
+    mandate.expiresAt = new Date('2000-01-01');
+    await http().get('/members/council').set('x-actor', '3').expect(403);
+    await http()
+      .post(`/members/${childId}/assignments/${String(mandate.id)}/end`)
+      .set('x-actor', '2')
+      .send({})
+      .expect(201);
+    expect(f.list('audit')).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          action: 'council.end',
+          entityId: mandate.id,
+        }),
+      ]),
+    );
+  });
   it('derives admin access from a council mandate and revokes it while the account remains signed in', async () => {
+    f.list('user').find((u) => u.id === 2)!.roles = ['super_admin'];
     const member = f.list('member').find((m) => m.id === childId)!;
     member.birthDate = '2000-01-01';
     await http()

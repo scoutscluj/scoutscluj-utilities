@@ -1,3 +1,4 @@
+import { hasOperationalAccess } from '../auth/operational-access';
 import { isActivityAdministrator } from './activity-access';
 import { EntityManager as SqlEntityManager } from '@mikro-orm/postgresql';
 import { Optional } from '@nestjs/common';
@@ -331,15 +332,13 @@ export class ActivitiesService {
 
   private canManageFinance(user: CurrentUser) {
     return (
-      user.roles.includes(UserRole.FinanceManager) ||
-      user.roles.includes(UserRole.SuperAdmin)
+      user.roles.includes(UserRole.FinanceManager) || hasOperationalAccess(user)
     );
   }
 
   private canManageActivity(user: CurrentUser, activity: Activity) {
     return (
-      isActivityAdministrator(activity, user.id) ||
-      user.roles.includes(UserRole.SuperAdmin)
+      isActivityAdministrator(activity, user.id) || hasOperationalAccess(user)
     );
   }
 

@@ -38,8 +38,7 @@
 			</p>
 			<div class="slots">
 				{#each documentKinds as kind (kind)}<div>
-						<span>{documentLabels[kind]}{kind === 'criminal_record' ? ' (opțional)' : ''}</span
-						><DocumentBadge
+						<span>{documentLabels[kind]}</span><DocumentBadge
 							status={currentDocument(dossier.documents, kind)?.status ?? 'missing'}
 						/>
 					</div>{/each}

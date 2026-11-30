@@ -265,3 +265,25 @@ describe('FinanceService document handoff state', () => {
     expect(em.flush).toHaveBeenCalled();
   });
 });
+
+it('allows a council session to review finance documents and rejects its revoked derived access', async () => {
+  const { service } = createService();
+  const council: CurrentUser = {
+    id: 42,
+    displayName: 'Consiliu',
+    councilMember: true,
+    roles: [UserRole.Admin, UserRole.FinanceManager],
+  };
+  await expect(
+    service.updateDocumentStatus(council, 1, {
+      status: FinancialDocumentStatus.Uploaded,
+    }),
+  ).resolves.toMatchObject({ id: 1 });
+  await expect(
+    service.updateDocumentStatus(
+      { ...council, councilMember: false, roles: [] },
+      1,
+      { status: FinancialDocumentStatus.Uploaded },
+    ),
+  ).rejects.toThrow('Nu ai acces la documentele financiare.');
+});

@@ -30,7 +30,8 @@ describe('audit helpers', () => {
     });
   });
 
-  it('allows only super admins to see the global audit journal', () => {
+  it('allows superadmins and current council members to see the global audit journal', () => {
+    expect(canViewGlobalAudit(currentUser({ councilMember: true }))).toBe(true);
     expect(
       canViewGlobalAudit(currentUser({ roles: [UserRole.SuperAdmin] })),
     ).toBe(true);

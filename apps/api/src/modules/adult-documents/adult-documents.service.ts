@@ -1,3 +1,4 @@
+import { hasCouncilAccess } from '../members/council-access';
 import { EntityManager } from '@mikro-orm/postgresql';
 import {
   BadRequestException,
@@ -42,14 +43,16 @@ export class AdultDocumentsService {
         ? { orgoId: connection.orgoUserId }
         : { accountId: user.id },
     );
-    const admin = !!(
-      account.centralMemberAdmin &&
-      account.roles.some((role) =>
-        [UserRole.Admin, UserRole.SuperAdmin].includes(role),
-      ) &&
-      member?.status === 'active' &&
-      member.structureId === 'cluj'
-    );
+    const admin =
+      (await hasCouncilAccess(tx, user.id)) ||
+      !!(
+        account.centralMemberAdmin &&
+        account.roles.some((role) =>
+          [UserRole.Admin, UserRole.SuperAdmin].includes(role),
+        ) &&
+        member?.status === 'active' &&
+        member.structureId === 'cluj'
+      );
     return { admin, member };
   }
 

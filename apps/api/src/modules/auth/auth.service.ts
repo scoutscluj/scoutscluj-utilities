@@ -34,7 +34,7 @@ export class AuthService {
 
     return {
       session_token: sessionToken,
-      user: this.usersService.serialize(user),
+      user: await this.usersService.currentUser(user),
       orgo_profile: orgoProfile,
       was_created: wasCreated,
     };
@@ -48,7 +48,7 @@ export class AuthService {
       throw new UnauthorizedException('User no longer exists.');
     }
 
-    return this.usersService.serialize(user);
+    return await this.usersService.currentUser(user);
   }
 
   async logout(successToken: string | undefined, response?: Response) {

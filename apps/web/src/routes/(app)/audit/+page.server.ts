@@ -1,7 +1,7 @@
+import { hasOperationalAccess } from '$lib/auth/roles';
 import { error, type Cookies } from '@sveltejs/kit';
 import { SESSION_COOKIE_NAME } from '$lib/server/cookies';
 import { apiFetch } from '$lib/server/api';
-import { hasRole } from '$lib/auth/roles';
 import type { AuditEntry } from '$lib/audit/audit-entry';
 import type { PageServerLoad } from './$types';
 
@@ -26,7 +26,7 @@ const readApiMessage = async (response: Response) => {
 };
 
 export const load: PageServerLoad = async ({ cookies, locals }) => {
-	if (!hasRole(locals.user, 'super_admin')) {
+	if (!hasOperationalAccess(locals.user)) {
 		error(403, 'Nu ai acces la jurnalul global de audit.');
 	}
 

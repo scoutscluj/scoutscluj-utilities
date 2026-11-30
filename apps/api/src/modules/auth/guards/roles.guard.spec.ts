@@ -1,9 +1,10 @@
 import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { UserRole } from '../../users/entities/user-role.enum';
+import { COUNCIL_ACCESS_KEY } from '../operational-access';
 import { RolesGuard } from './roles.guard';
 
-const createContext = (roles: UserRole[]) =>
+const createContext = (roles: UserRole[], councilMember = false) =>
   ({
     getHandler: jest.fn(),
     getClass: jest.fn(),
@@ -13,6 +14,7 @@ const createContext = (roles: UserRole[]) =>
           id: 1,
           displayName: 'Test User',
           roles,
+          councilMember,
         },
       }),
     }),
@@ -59,3 +61,27 @@ describe('RolesGuard', () => {
     expect(guard.canActivate(createContext([UserRole.SuperAdmin]))).toBe(true);
   });
 });
+
+it.each([true, false])(
+  'council access is limited to opted-in operational routes: %s',
+  (operational) => {
+    const reflector = {
+      getAllAndOverride: jest.fn((key: string) =>
+        key === COUNCIL_ACCESS_KEY ? operational : [UserRole.SuperAdmin],
+      ),
+    } as unknown as Reflector;
+    const guard = new RolesGuard(reflector);
+    if (operational)
+      expect(
+        guard.canActivate(
+          createContext([UserRole.Admin, UserRole.FinanceManager], true),
+        ),
+      ).toBe(true);
+    else
+      expect(() =>
+        guard.canActivate(
+          createContext([UserRole.Admin, UserRole.FinanceManager], true),
+        ),
+      ).toThrow(ForbiddenException);
+  },
+);

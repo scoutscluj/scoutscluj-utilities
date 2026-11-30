@@ -1,3 +1,4 @@
+import { hasOperationalAccess } from '$lib/auth/roles';
 import type { ParentalConsentAsset, ParentalConsentTemplate } from '$lib/parental-consent/types';
 import { hasRole } from '$lib/auth/roles';
 import { parentalConsentJson, parentalConsentResult } from '$lib/server/parental-consent-api';
@@ -26,7 +27,7 @@ export const load: PageServerLoad = async ({ cookies, locals, params }) => {
 		),
 		parentalConsentJson<ParentalConsentAsset[]>(cookies, '/api/parental-consent/admin/assets')
 	]);
-	return { template, assets, isSuperAdmin: hasRole(user, 'super_admin') };
+	return { template, assets, isSuperAdmin: hasOperationalAccess(user) };
 };
 
 export const actions: Actions = {
@@ -63,7 +64,7 @@ export const actions: Actions = {
 	},
 	activate: async ({ cookies, locals, params }) => {
 		const user = guard(locals.user);
-		if (!hasRole(user, 'super_admin'))
+		if (!hasOperationalAccess(user))
 			return fail(403, {
 				action: 'activate',
 				message: 'Doar super_admin poate activa o versiune.'

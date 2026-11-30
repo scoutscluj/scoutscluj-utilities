@@ -1,3 +1,4 @@
+import { hasOperationalAccess } from '../auth/operational-access';
 import { isActivityAdministrator } from '../activities/activity-access';
 import { EntityManager, EntityRepository } from '@mikro-orm/core';
 import { InjectRepository } from '@mikro-orm/nestjs';
@@ -1663,7 +1664,7 @@ export class KitchenService {
     if (
       !isActivityAdministrator(activity, user.id) &&
       !user.roles.includes(UserRole.FinanceManager) &&
-      !user.roles.includes(UserRole.SuperAdmin)
+      !hasOperationalAccess(user)
     ) {
       throw new ForbiddenException('Nu ai acces la bucătăria activității.');
     }
@@ -1672,7 +1673,7 @@ export class KitchenService {
   private ensureCanManageKitchen(user: CurrentUser, activity: Activity) {
     if (
       !isActivityAdministrator(activity, user.id) &&
-      !user.roles.includes(UserRole.SuperAdmin)
+      !hasOperationalAccess(user)
     ) {
       throw new ForbiddenException(
         'Nu poți modifica planul de bucătărie al acestei activități.',
@@ -1687,7 +1688,7 @@ export class KitchenService {
     if (
       !isActivityAdministrator(activity, user.id) &&
       !user.roles.includes(UserRole.FinanceManager) &&
-      !user.roles.includes(UserRole.SuperAdmin)
+      !hasOperationalAccess(user)
     ) {
       throw new ForbiddenException(
         'Nu poți modifica documentele de aprovizionare.',

@@ -33,9 +33,12 @@ with year selection, name search, status filters, sorting and pagination. Open
 a member's dossier to upload on their behalf, download original versions or
 review the current CIC or optional criminal record certificate. The workspace shows a separate status for each kind. An administrator can validate their own on-behalf upload.
 
-Access requires an enabled account with `centralMemberAdmin`, an explicit
-`admin` or `super_admin` role, and an active primary member affiliation in Cluj.
-Council membership or finance/unit/structure authority alone is insufficient.
+Access requires an enabled account with a currently valid council mandate,
+or the legacy combination of `centralMemberAdmin`, an explicit `admin` or
+`super_admin` role, and an active primary member affiliation in Cluj.
+Council membership is managed under **Admin → Consiliul Centrului Local**
+by superadministrators; see `local-council.md`. Finance/unit/structure authority
+alone is insufficient.
 Every API operation rechecks account privileges and ownership from persisted
 identity, rather than trusting client flags. Members can access only their own
 dossier; guessed member/file identifiers do not grant access.

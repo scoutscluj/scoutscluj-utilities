@@ -1,3 +1,4 @@
+import { CouncilOperationalAccess } from '../auth/operational-access';
 import {
   Body,
   Controller,
@@ -27,6 +28,7 @@ import {
 import { NotificationsService } from './notifications.service';
 
 @ApiTags('notifications')
+@CouncilOperationalAccess()
 @Controller('notifications')
 export class NotificationsController {
   constructor(private readonly notificationsService: NotificationsService) {}

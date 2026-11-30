@@ -46,6 +46,7 @@ export type CurrentUser = {
   lastName?: string;
   avatarUrl?: string;
   roles: UserRole[];
+  councilMember?: boolean;
   orgoConnection?: {
     orgoUserId?: number;
     cardId?: string;

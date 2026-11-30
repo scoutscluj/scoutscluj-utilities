@@ -1,3 +1,4 @@
+import { CouncilOperationalAccess } from '../auth/operational-access';
 import {
   Body,
   Controller,
@@ -58,6 +59,7 @@ const sendFile = (
   response.send(file.fileData);
 };
 
+@CouncilOperationalAccess()
 @ApiTags('parental-consent-admin')
 @UseGuards(AuthGuard, RolesGuard, TemplateEditingPausedGuard)
 @Roles(UserRole.Admin)

@@ -274,7 +274,7 @@ export class NotificationsService {
   }
 
   async broadcast(user: CurrentUser, dto: BroadcastNotificationDto) {
-    if (!this.hasRole(user, UserRole.SuperAdmin)) {
+    if (!user.councilMember && !this.hasRole(user, UserRole.SuperAdmin)) {
       throw new BadRequestException(
         'Doar super adminii pot trimite broadcast.',
       );

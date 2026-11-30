@@ -19,6 +19,7 @@ export type AppHref =
 	| '/admin/finance/membership-settings'
 	| '/admin/finance/payment-processor'
 	| '/admin/finance/guide'
+	| '/admin/council'
 	| '/admin/users'
 	| '/admin/notifications'
 	| '/admin/parental-consent'
@@ -41,6 +42,7 @@ export type CurrentUser = {
 	lastName?: string;
 	avatarUrl?: string;
 	roles: UserRole[];
+	councilMember?: boolean;
 	canManageAdultDocuments?: boolean;
 	orgoConnection?: {
 		orgoUserId?: number;
@@ -64,6 +66,7 @@ export type MenuItem = {
 	minRole?: UserRole;
 	anyRole?: UserRole[];
 	requiresAdultDocumentsAdmin?: boolean;
+	requiresOperationalAccess?: boolean;
 	disabled?: boolean;
 	children?: MenuItem[];
 };

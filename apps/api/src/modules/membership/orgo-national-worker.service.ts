@@ -1,3 +1,4 @@
+import { hasCouncilAccess } from '../members/council-access';
 import { RequestContext } from '@mikro-orm/core';
 import { EntityManager } from '@mikro-orm/postgresql';
 import {
@@ -94,14 +95,13 @@ export class OrgoNationalWorker implements OnModuleInit, OnModuleDestroy {
             !actor ||
             actor.memberAccessDisabled ||
             !(
-              actor.councilAdmin ||
               actor.roles.some((role) =>
                 [
                   UserRole.Admin,
                   UserRole.FinanceManager,
                   UserRole.SuperAdmin,
                 ].includes(role),
-              )
+              ) || (await hasCouncilAccess(tx, actor.id))
             )
           ) {
             item.orgoState = 'failed';

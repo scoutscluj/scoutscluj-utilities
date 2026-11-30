@@ -1,3 +1,4 @@
+import { hasOperationalAccess } from '$lib/auth/roles';
 import type { CurrentUser } from './types';
 export const managesActivity = (
 	activity: { coordinatorId: number; administratorIds?: number[] },
@@ -5,4 +6,4 @@ export const managesActivity = (
 ) =>
 	activity.coordinatorId === user.id ||
 	(activity.administratorIds ?? []).includes(user.id) ||
-	user.roles.includes('super_admin');
+	hasOperationalAccess(user);

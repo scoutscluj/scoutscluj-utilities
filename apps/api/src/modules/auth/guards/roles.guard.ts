@@ -7,6 +7,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { UserRole } from '../../users/entities/user-role.enum';
 import { RequestWithUser } from '../auth.types';
+import { COUNCIL_ACCESS_KEY } from '../operational-access';
 import { ROLES_KEY } from '../decorators/roles.decorator';
 
 const IMPLIED_ROLES: Record<UserRole, UserRole[]> = {
@@ -37,6 +38,14 @@ export class RolesGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest<RequestWithUser>();
     const userRoles = request.user?.roles ?? [];
+    if (
+      request.user?.councilMember &&
+      this.reflector.getAllAndOverride<boolean>(COUNCIL_ACCESS_KEY, [
+        context.getHandler(),
+        context.getClass(),
+      ])
+    )
+      return true;
 
     const hasRole = requiredRoles.some((requiredRole) =>
       userRoles.some((userRole) =>

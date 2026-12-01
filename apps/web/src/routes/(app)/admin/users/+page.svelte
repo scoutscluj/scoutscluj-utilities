@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { highlightSearch, matchesSearch } from '$lib/components/ui/table-search';
 	import TableToolbar from '$lib/components/ui/TableToolbar.svelte';
 	import TablePagination from '$lib/components/ui/TablePagination.svelte';
@@ -125,7 +126,10 @@
 			<h1>Utilizatori</h1>
 			<p>Roluri pentru utilizatorii care există deja în baza de date.</p>
 		</div>
-		<div class="count-pill">{data.users.length} utilizatori</div>
+		<div class="heading-actions">
+			<div class="count-pill">{data.users.length} utilizatori</div>
+			<a class="count-pill" href={resolve('/admin/users/local-access')}>Acces din alte centre</a>
+		</div>
 	</div>
 
 	<TableToolbar>
@@ -353,6 +357,11 @@
 </Dialog.Root>
 
 <style>
+	.heading-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px;
+	}
 	.sort-button {
 		background: transparent;
 		color: var(--sc-ink);

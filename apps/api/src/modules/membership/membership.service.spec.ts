@@ -499,6 +499,10 @@ function fixture() {
     Promise.resolve({ fees: false, recordFees: false }),
   );
   const memberFees = jest.fn(() => Promise.resolve([]));
+  const verifyIdentity = jest.fn<Promise<unknown>, [string]>(() =>
+    Promise.resolve(null),
+  );
+  const identityRequest = jest.fn();
   const service = new MembershipService(
     em as unknown as EntityManager,
     netopia as unknown as NetopiaService,
@@ -509,7 +513,8 @@ function fixture() {
     {
       feePlanContext: feeContext,
       queueFeePlan,
-      verifyIdentity: jest.fn(() => Promise.resolve(null)),
+      verifyIdentity,
+      serverRequest: identityRequest,
     } as never,
     { access: memberAccess, memberFees } as never,
   );
@@ -530,6 +535,8 @@ function fixture() {
     queueFeePlan,
     memberAccess,
     memberFees,
+    verifyIdentity,
+    identityRequest,
     nationalReady,
     service,
     staff,
@@ -566,6 +573,23 @@ async function setup() {
 }
 
 describe('membership review resolution', () => {
+  it('does not enroll an externally approved local collaborator in Cluj annual fees', async () => {
+    const f = await setup();
+    f.verifyIdentity.mockResolvedValue({
+      orgoId: 9979901,
+      localAccessEnabled: true,
+      status: 'active',
+    });
+    const before = f.rows.filter((row) => row.table === 'obligation').length;
+    await expect(
+      f.service.guestLookup({ identifier: '9979901' }),
+    ).rejects.toThrow('membru eligibil din Centrul Local Cluj');
+    expect(f.verifyIdentity).toHaveBeenCalledWith('9979901');
+    expect(f.identityRequest).not.toHaveBeenCalled();
+    expect(f.rows.filter((row) => row.table === 'obligation')).toHaveLength(
+      before,
+    );
+  });
   const reviewed = async (paidBani = 30000) => {
     const f = await setup();
     await f.service.synchronizeRoster(f.staff, 'initialization');

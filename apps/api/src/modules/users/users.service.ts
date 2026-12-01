@@ -1,8 +1,10 @@
 import { hasCouncilAccess } from '../members/council-access';
+import { ScoutMember } from '../members/entities/member.entity';
 import { EntityManager, EntityRepository } from '@mikro-orm/core';
 import { InjectRepository } from '@mikro-orm/nestjs';
 import {
   BadRequestException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -183,6 +185,16 @@ export class UsersService {
   }
 
   async currentUser(user: User): Promise<CurrentUser> {
+    if (
+      user.memberAccessDisabled &&
+      (await this.em.fork().findOne(ScoutMember, {
+        accountId: user.id,
+        localAccessGrantedAt: { $ne: null },
+      }))
+    )
+      throw new ForbiddenException(
+        'Accesul local este retras sau suspendat. Contactează administratorul centrului Cluj.',
+      );
     const council = await hasCouncilAccess(this.em.fork(), user.id);
     return this.serialize(user, council);
   }

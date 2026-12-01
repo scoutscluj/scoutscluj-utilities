@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 const memberId = '11111111-1111-4111-8111-111111111111';
 const mandateId = '22222222-2222-4222-8222-222222222222';
 let mandates = [];
+let localMembers = [];
 createServer(async (req, res) => {
 	const path = new URL(req.url, 'http://localhost').pathname;
 	const token = /scoutscluj_session=([^;]+)/.exec(req.headers.cookie ?? '')?.[1];
@@ -14,6 +15,7 @@ createServer(async (req, res) => {
 	};
 	if (path === '/test/reset') {
 		mandates = [];
+		localMembers = [];
 		return send({ ok: true });
 	}
 	if (path === '/api/auth/me')
@@ -24,6 +26,51 @@ createServer(async (req, res) => {
 			councilMember: council
 		});
 	if (path === '/api/adult-documents/access') return send({ admin: superadmin || council });
+	if (path === '/api/users') return send([]);
+	if (path.startsWith('/api/members/local-access')) {
+		if (!superadmin) return send({ message: 'Acces interzis.' }, 403);
+		if (req.method === 'GET') return send(localMembers);
+		let text = '';
+		for await (const part of req) text += part;
+		const body = JSON.parse(text || '{}');
+		if (path.endsWith('/preview')) {
+			if (!['RO-99181', '99181'].includes(body.identifier))
+				return send({ message: 'Persoana nu a fost găsită în Membri Scout.' }, 400);
+			return send({
+				orgoId: 99181,
+				cardId: 'RO-99181',
+				name: 'Lider de test',
+				localCenterName: 'Deva',
+				category: 'lideri',
+				version: 'current'
+			});
+		}
+		if (path.endsWith('/grant')) {
+			if (body.version !== 'current')
+				return send({ message: 'Verifică din nou identitatea.' }, 409);
+			localMembers = [
+				{
+					id: memberId,
+					orgoId: 99181,
+					cardId: 'RO-99181',
+					name: 'Lider de test',
+					localCenterName: 'Deva',
+					category: body.category,
+					reason: body.reason,
+					enabled: true,
+					status: 'active',
+					grantedAt: '2026-12-01T10:00:00Z',
+					grantedBy: 1,
+					hasAccount: false
+				}
+			];
+			return send({ id: memberId });
+		}
+		if (path.endsWith('/revoke')) {
+			localMembers = localMembers.map((m) => ({ ...m, enabled: false, status: 'review' }));
+			return send({ ok: true });
+		}
+	}
 	if (['/api/activities', '/api/activity-registrations/eligible'].includes(path)) return send([]);
 	if (path === '/api/members/council') {
 		if (!superadmin && !council) return send({ message: 'Acces interzis.' }, 403);

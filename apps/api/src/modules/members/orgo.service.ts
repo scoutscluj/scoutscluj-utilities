@@ -37,6 +37,7 @@ import {
 } from '@nestjs/common';
 import type { CurrentUser } from '../users/users.types';
 import { User } from '../users/entities/user.entity';
+import { UserRole } from '../users/entities/user-role.enum';
 import { OrgoConnection } from '../users/entities/orgo-connection.entity';
 import { AuditEntry } from '../audit/entities/audit-entry.entity';
 import {
@@ -55,6 +56,7 @@ import {
   targetYear,
   branches,
   proposedStructure,
+  memberAge,
 } from './member.types';
 
 import { importedCategory, categoryLabels, categories } from './organization';
@@ -106,6 +108,8 @@ const remoteFields = (
   email: raw.email ?? '',
   phone: raw.phoneNumber ?? '',
   localCenterId: object(raw.localCenter).id ?? null,
+  localCenterName: object(raw.localCenter).name ?? null,
+  cardId: raw.cardId ?? null,
   type: { id: object(raw.type).id, name: object(raw.type).name },
   userRoles: (Array.isArray(raw.userRoles) ? raw.userRoles : [])
     .map(object)
@@ -137,7 +141,7 @@ export class MemberOrgoService {
     const em = this.em.fork();
     const jobs = await em.find(
       MemberSync,
-      { state: { $nin: ['synced', 'superseded'] } },
+      { state: { $nin: ['synced', 'superseded', 'local-only'] } },
       { orderBy: { createdAt: 'desc' }, limit: 200 },
     );
     const objects = await em.find(
@@ -357,6 +361,214 @@ export class MemberOrgoService {
   private cached?: { at: number; rows: Record<string, unknown>[] };
   private readonly lookups = new Map<string, Promise<ScoutMember | null>>();
 
+  private async requireLocalAccessAdmin(
+    user: CurrentUser,
+    tx = this.em.fork(),
+  ) {
+    const account = await tx.findOne(User, { id: user.id }, { refresh: true });
+    if (
+      !account ||
+      account.memberAccessDisabled ||
+      !account.roles.includes(UserRole.SuperAdmin)
+    )
+      throw new ForbiddenException(
+        'Doar superadministratorii pot gestiona accesul local.',
+      );
+  }
+
+  async localAccessList(user: CurrentUser) {
+    await this.requireLocalAccessAdmin(user);
+    const rows = await this.em.fork().find(
+      ScoutMember,
+      {
+        localAccessGrantedAt: { $ne: null },
+      },
+      { orderBy: { name: 'asc' } },
+    );
+    return rows.map((m) => ({
+      id: m.id,
+      orgoId: m.orgoId,
+      cardId: m.remote?.cardId ?? null,
+      name: m.name,
+      localCenterName: m.remote?.localCenterName ?? null,
+      category: m.category,
+      enabled: m.localAccessEnabled,
+      status: m.status,
+      reason: m.localAccessReason,
+      grantedAt: m.localAccessGrantedAt,
+      grantedBy: m.localAccessGrantedBy,
+      hasAccount: !!m.accountId,
+    }));
+  }
+
+  private localAccessIdentity(raw: Record<string, unknown>) {
+    const name = stringValue(remoteFields(raw).name);
+    const center = object(raw.localCenter);
+    const birthDate =
+      typeof raw.dateBirth === 'string' ? raw.dateBirth.slice(0, 10) : '';
+    if (
+      !name ||
+      !Number.isSafeInteger(Number(center.id)) ||
+      Number(center.id) <= 0
+    )
+      throw new BadGatewayException(
+        'Identitatea sau centrul din Membri Scout nu poate fi verificat.',
+      );
+    if (Number(center.id) === this.settings().center)
+      throw new BadRequestException(
+        'Persoana aparține deja centrului Cluj. Folosește administrarea membrilor.',
+      );
+    if (
+      raw.status !== (this.config.get<string>('ORGO_ACTIVE_STATUS') ?? 'ACTIVE')
+    )
+      throw new BadRequestException(
+        'Accesul local poate fi acordat numai unui membru activ în Membri Scout.',
+      );
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(birthDate) ||
+      (memberAge(birthDate) ?? 0) < 18
+    )
+      throw new BadRequestException(
+        'Accesul local necesită o dată a nașterii verificată și vârsta de cel puțin 18 ani.',
+      );
+    const category = importedCategory(raw);
+    const identity = {
+      orgoId: Number(raw.id),
+      cardId: typeof raw.cardId === 'string' ? raw.cardId : null,
+      name,
+      localCenterId: Number(center.id),
+      localCenterName:
+        typeof center.name === 'string'
+          ? center.name
+          : 'Centru ' + Number(center.id),
+      birthDate,
+      status: raw.status,
+      category:
+        category && ['lideri', 'voluntari', 'scouteri'].includes(category)
+          ? category
+          : 'voluntari',
+    };
+    return {
+      ...identity,
+      version: createHash('sha256')
+        .update(JSON.stringify(identity))
+        .digest('hex'),
+    };
+  }
+
+  async previewLocalAccess(user: CurrentUser, input: unknown) {
+    await this.requireLocalAccessAdmin(user);
+    const b = bodyObject(input);
+    const raw = await this.readIdentity(stringValue(b.identifier, 40));
+    if (!raw)
+      throw new BadRequestException(
+        'Persoana nu a fost găsită în Membri Scout.',
+      );
+    return this.localAccessIdentity(raw);
+  }
+
+  async grantLocalAccess(user: CurrentUser, input: unknown) {
+    await this.requireLocalAccessAdmin(user);
+    const b = bodyObject(input);
+    const reason = stringValue(b.reason, 1000);
+    if (reason.length < 3)
+      throw new BadRequestException('Completează motivul accesului local.');
+    const raw = await this.readIdentity(stringValue(b.identifier, 40));
+    if (!raw)
+      throw new BadRequestException(
+        'Persoana nu a fost găsită în Membri Scout.',
+      );
+    const preview = this.localAccessIdentity(raw);
+    if (b.version !== preview.version)
+      throw new ConflictException(
+        'Datele persoanei s-au schimbat. Verifică din nou identitatea.',
+      );
+    const category = stringValue(b.category);
+    if (!['lideri', 'scouteri', 'voluntari'].includes(category))
+      throw new BadRequestException('Alege încadrarea locală de adult.');
+    return this.em.fork().transactional(async (tx) => {
+      await tx.execute('select pg_advisory_xact_lock(9212026)');
+      await tx.execute('select pg_advisory_xact_lock(19102026)');
+      await this.requireLocalAccessAdmin(user, tx);
+      let m = await tx.findOne(ScoutMember, { orgoId: preview.orgoId });
+      if (m?.localAccessEnabled)
+        throw new ConflictException('Persoana are deja acces local aprobat.');
+      if (!m) {
+        m = tx.create(ScoutMember, {
+          orgoId: preview.orgoId,
+          name: preview.name,
+          status: 'review',
+          profile: emptyProfile(),
+          remote: {},
+          lastProgressionYear: targetYear(new Date()),
+        });
+        await tx.flush();
+      }
+      m.localAccessEnabled = true;
+      m.localAccessGrantedAt = new Date();
+      m.localAccessGrantedBy = user.id;
+      m.localAccessReason = reason;
+      m.structureId = 'cluj';
+      m.structureConfirmed = true;
+      m.category = category as 'lideri' | 'scouteri' | 'voluntari';
+      m.categoryReview = false;
+      m.branch = null;
+      m.groupId = null;
+      const unit = await tx.findOne(ScoutUnit, {
+        fixed: true,
+        archived: false,
+        structureId: 'cluj',
+        branch: m.category,
+      });
+      m.unitId = unit?.id ?? null;
+      m.adultKind = category === 'scouteri' ? 'scouter' : 'volunteer';
+      await this.reconcileMember(tx, m, raw);
+      // Approval grants membership access, never a global role or an imported mandate.
+      if (m.accountId) {
+        const account = await tx.findOneOrFail(User, { id: m.accountId });
+        account.memberAccessDisabled = false;
+        account.roles = [];
+        account.councilAdmin = false;
+      }
+      tx.create(AuditEntry, {
+        actorId: user.id,
+        action: 'members.local-access-granted',
+        entityType: 'Member',
+        entityId: m.id,
+        metadata: {
+          orgoId: m.orgoId,
+          localCenterId: preview.localCenterId,
+          category,
+          reason,
+        },
+      });
+      return { id: m.id };
+    });
+  }
+
+  async revokeLocalAccess(user: CurrentUser, id: string) {
+    return this.em.fork().transactional(async (tx) => {
+      await tx.execute('select pg_advisory_xact_lock(9212026)');
+      await tx.execute('select pg_advisory_xact_lock(19102026)');
+      await this.requireLocalAccessAdmin(user, tx);
+      const m = await tx.findOneOrFail(ScoutMember, { id }, { refresh: true });
+      if (!m.localAccessEnabled)
+        throw new ConflictException('Accesul local este deja retras.');
+      m.localAccessEnabled = false;
+      await this.members!.applyOrgoStatus(tx, m, 'review');
+      m.revision++;
+      m.updatedAt = new Date();
+      tx.create(AuditEntry, {
+        actorId: user.id,
+        action: 'members.local-access-revoked',
+        entityType: 'Member',
+        entityId: m.id,
+        metadata: { orgoId: m.orgoId },
+      });
+      return { ok: true };
+    });
+  }
+
   /** Resolve only exact identifiers. Errors are deliberately distinct from absence. */
   async verifyIdentity(identifier: string): Promise<ScoutMember | null> {
     const key = identifier.trim();
@@ -375,7 +587,11 @@ export class MemberOrgoService {
     return pending;
   }
 
-  private async lookupIdentity(key: string): Promise<ScoutMember | null> {
+  private async readIdentity(
+    key: string,
+  ): Promise<Record<string, unknown> | null> {
+    if (!/^(?:[1-9]\d{0,9}|[a-zA-Z0-9-]{3,40})$/.test(key))
+      throw new BadRequestException('Identificator Membri Scout invalid.');
     let raw: Record<string, unknown>;
     try {
       if (/^[1-9]\d*$/.test(key))
@@ -407,32 +623,52 @@ export class MemberOrgoService {
       (/^[1-9]\d*$/.test(key) && orgoId !== Number(key))
     )
       throw new BadGatewayException('Identitate Orgo invalidă.');
-    if (Number(object(raw.localCenter).id) !== this.settings().center) {
-      await this.em.fork().transactional(async (tx) => {
-        await tx.execute('select pg_advisory_xact_lock(9212026)');
-        await tx.execute('select pg_advisory_xact_lock(19102026)');
-        const local = await tx.findOne(ScoutMember, { orgoId });
-        if (local) {
-          local.remote = {
-            ...local.remote,
-            localCenterId: object(raw.localCenter).id,
-          };
-          await this.members!.applyOrgoStatus(tx, local, 'review');
-          tx.create(AuditEntry, {
-            actorId: null,
-            action: 'members.orgo-affiliation-changed',
-            entityType: 'Member',
-            entityId: local.id,
-            metadata: { orgoId },
+    if (
+      !/^[1-9]\d*$/.test(key) &&
+      String(raw.cardId).toUpperCase() !== key.toUpperCase()
+    )
+      throw new BadGatewayException('Identitate Orgo invalidă.');
+    return raw;
+  }
+
+  private async lookupIdentity(key: string): Promise<ScoutMember | null> {
+    const raw = await this.readIdentity(key);
+    if (!raw) {
+      if (/^[1-9]\d*$/.test(key))
+        await this.em.fork().transactional(async (tx) => {
+          await tx.execute('select pg_advisory_xact_lock(9212026)');
+          await tx.execute('select pg_advisory_xact_lock(19102026)');
+          const member = await tx.findOne(ScoutMember, {
+            orgoId: Number(key),
+            localAccessEnabled: true,
           });
-        }
-      });
+          if (member)
+            await this.members!.applyOrgoStatus(tx, member, 'inactive');
+        });
       return null;
     }
+    const orgoId = Number(raw.id);
     return this.em.fork().transactional(async (tx) => {
       await tx.execute('select pg_advisory_xact_lock(9212026)');
       await tx.execute('select pg_advisory_xact_lock(19102026)');
       let member = await tx.findOne(ScoutMember, { orgoId });
+      if (
+        Number(object(raw.localCenter).id) !== this.settings().center &&
+        !member?.localAccessEnabled
+      ) {
+        if (member) {
+          member.remote = { ...member.remote, ...remoteFields(raw) };
+          await this.members!.applyOrgoStatus(tx, member, 'review');
+          tx.create(AuditEntry, {
+            actorId: null,
+            action: 'members.orgo-affiliation-changed',
+            entityType: 'Member',
+            entityId: member.id,
+            metadata: { orgoId },
+          });
+        }
+        return null;
+      }
       if (!member) {
         const rawName = remoteFields(raw).name;
         const name = typeof rawName === 'string' ? rawName.trim() : '';
@@ -865,7 +1101,22 @@ export class MemberOrgoService {
     heartbeat.unref();
     try {
       // Read and validate every page/detail before applying any roster changes.
-      const rows = await this.detailedRoster(true);
+      const rows = [...(await this.detailedRoster(true))];
+      // Approved adults are absent from Cluj's roster: refresh each exact identity.
+      const external = await this.em
+        .fork()
+        .find(ScoutMember, { localAccessEnabled: true });
+      const missing: string[] = [];
+      for (const member of external) {
+        if (
+          !member.orgoId ||
+          rows.some((raw) => Number(raw.id) === member.orgoId)
+        )
+          continue;
+        const raw = await this.readIdentity(String(member.orgoId));
+        if (raw) rows.push(raw);
+        else missing.push(member.id);
+      }
       return await this.em.fork().transactional(async (tx) => {
         await tx.execute('select pg_advisory_xact_lock(9212026)');
         await tx.execute('select pg_advisory_xact_lock(19102026)');
@@ -875,6 +1126,10 @@ export class MemberOrgoService {
           { refresh: true },
         );
         if (settings.refreshToken !== token) return { updated: 0 };
+        for (const id of missing) {
+          const member = await tx.findOneOrFail(ScoutMember, { id });
+          await this.members!.applyOrgoStatus(tx, member, 'inactive');
+        }
         let updated = 0;
         for (const raw of rows) {
           const orgoId = Number(raw.id),
@@ -1065,6 +1320,11 @@ export class MemberOrgoService {
     const pending = statusJobs[0];
     const baseline = pending?.baseline.status ?? m.remote?.status;
     if (
+      Number(object(raw.localCenter).id) !== this.settings().center &&
+      !m.localAccessEnabled
+    ) {
+      await this.members!.applyOrgoStatus(tx, m, 'review');
+    } else if (
       !statusAcknowledged &&
       (!pending || !equalValue(raw.status, baseline))
     ) {
@@ -1230,13 +1490,16 @@ export class MemberOrgoService {
         revision: m.revision,
         actorId: user.id,
         kind: 'orgo-profile',
+        state: m.localAccessEnabled ? 'local-only' : 'pending',
         payload: patch,
         baseline: {
           email: m.remote?.email,
           phoneNumber: m.remote?.phone,
           ...m.orgoBase,
         },
-        message: 'În așteptarea sincronizării.',
+        message: m.localAccessEnabled
+          ? 'Date păstrate local; nu sunt trimise în Orgo.'
+          : 'În așteptarea sincronizării.',
       });
       tx.create(AuditEntry, {
         actorId: user.id,
@@ -1317,9 +1580,12 @@ export class MemberOrgoService {
         revision: m.revision,
         actorId: user.id,
         kind: 'photo',
+        state: m.localAccessEnabled ? 'local-only' : 'pending',
         payload: { logo: data },
         baseline: { logo: m.orgoBase?.logo ?? null },
-        message: 'Fotografie salvată local; sincronizare în așteptare.',
+        message: m.localAccessEnabled
+          ? 'Fotografie păstrată local; nu este trimisă în Orgo.'
+          : 'Fotografie salvată local; sincronizare în așteptare.',
       });
       tx.create(AuditEntry, {
         actorId: user.id,

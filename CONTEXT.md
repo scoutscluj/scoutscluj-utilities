@@ -26,6 +26,10 @@ _Avoid_: Responsabil financiar
 The national Scouts management system used for single sign-on, member source of truth, and canonical API-owned objects such as events, users, units, local centers, roles, and event registrations. Scouts Cluj Utilities should prefer Orgo as the base record and attach local operational layers such as finance details, meal planning, and local workflow state. Current SSO success-token login is identity-only for this app; future Orgo API integrations must use either a tenant-scoped `Api-Token`/JWT for documented API endpoints or a confirmed OAuth authorization-code token if Orgo supports the target endpoint. Do not treat the SSO `successToken` as an Orgo API bearer token. Member writes may fall back from disabled or explicitly rejected (401/403) server access to the original actor’s encrypted OAuth access token, with current local authorization, center validation, readback and credential-mode audit. Uncertain writes do not switch credentials for an immediate duplicate attempt.
 _Avoid_: Local member database as source of truth
 
+**Acces local pentru persoane din alte centre**:
+An individual super-admin approval tied to an exact verified Orgo identity. Active adults affiliated with another center can work locally in Cluj without transferring their source affiliation. Approval records a reason, issuer and date, can precede the first login, and survives roster synchronization. Local categories and responsibilities remain local; they grant no elevated roles by default and do not write into the other center. Revocation ends mandates and disables authenticated access; reapproval requires fresh verification and does not restore ended mandates. Upstream inactive/missing identities remain blocked even while an approval is retained.
+_Avoid_: Approving an entire external center, changing Orgo affiliation to grant local access
+
 **Stripe**:
 The online payment processor intended for collecting payments such as camp fees and annual scout fees.
 _Avoid_: BT, Keez

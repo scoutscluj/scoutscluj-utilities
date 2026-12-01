@@ -3,6 +3,7 @@ import {
   MemberGuardian,
 } from '../src/modules/members/entities/member-application.entity';
 import { randomUUID } from 'node:crypto';
+import { verifyExternalLocalAccess } from './external-local-access.postgres';
 import { AdmissionsService } from '../src/modules/members/admissions.service';
 import { OrgoTokenService } from '../src/modules/auth/orgo-token.service';
 import { OrgoConnection } from '../src/modules/users/entities/orgo-connection.entity';
@@ -49,21 +50,24 @@ async function main() {
   try {
     await orm.migrator.up({ to: 'Migration20261025000100' });
     const legacyEm = orm.em.fork();
-    const legacyInactive = legacyEm.create(ScoutMember, {
-      orgoId: 88887,
-      name: 'Legacy inactive fixture',
-      status: 'review',
-      profile: emptyProfile(),
-      remote: { status: 'INACTIVE' },
-    });
-    const legacySuspended = legacyEm.create(ScoutMember, {
-      orgoId: 88886,
-      name: 'Legacy suspended fixture',
-      status: 'review',
-      profile: emptyProfile(),
-      remote: { status: 'SUSPENDED' },
-    });
-    await legacyEm.flush();
+    // Historical rows precede the current entity's additive approval columns.
+    const legacyInactive = { id: randomUUID() };
+    const legacySuspended = { id: randomUUID() };
+    for (const [member, orgoId, status] of [
+      [legacyInactive, 88887, 'INACTIVE'],
+      [legacySuspended, 88886, 'SUSPENDED'],
+    ] as const)
+      await legacyEm.execute(
+        `insert into scout_members (id, orgo_id, name, status, profile, remote, created_at, updated_at)
+       values (?, ?, ?, 'review', ?::jsonb, ?::jsonb, now(), now())`,
+        [
+          member.id,
+          orgoId,
+          'Legacy fixture',
+          JSON.stringify(emptyProfile()),
+          JSON.stringify({ status }),
+        ],
+      );
     await orm.migrator.up();
     assert.equal(
       (await orm.em.fork().findOneOrFail(ScoutMember, legacyInactive.id))
@@ -873,6 +877,7 @@ async function main() {
     console.log(
       'PostgreSQL migrations, scoped structures, admission allocation concurrency and transaction rollback checks passed.',
     );
+    await verifyExternalLocalAccess(orm);
   } finally {
     await orm.close(true);
   }

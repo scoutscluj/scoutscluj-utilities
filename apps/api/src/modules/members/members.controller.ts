@@ -24,6 +24,29 @@ export class MembersController {
     private readonly orgo: MemberOrgoService,
     private readonly admissions: AdmissionsService,
   ) {}
+  @Get('local-access')
+  @Header('Cache-Control', 'private, no-store')
+  localAccess(@CurrentUser() u: Actor) {
+    return this.orgo.localAccessList(u);
+  }
+  @Post('local-access/preview') localAccessPreview(
+    @CurrentUser() u: Actor,
+    @Body() b: unknown,
+  ) {
+    return this.orgo.previewLocalAccess(u, b);
+  }
+  @Post('local-access/grant') localAccessGrant(
+    @CurrentUser() u: Actor,
+    @Body() b: unknown,
+  ) {
+    return this.orgo.grantLocalAccess(u, b);
+  }
+  @Post('local-access/:id/revoke') localAccessRevoke(
+    @CurrentUser() u: Actor,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.orgo.revokeLocalAccess(u, id);
+  }
   @Get() @Header('Cache-Control', 'private, no-store') list(
     @CurrentUser() u: Actor,
   ) {

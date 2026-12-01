@@ -113,7 +113,10 @@ const createService = (
   const em = {
     persist: jest.fn(),
     flush: jest.fn(() => Promise.resolve(undefined)),
+    fork: jest.fn(),
+    findOne: jest.fn(),
   };
+  em.fork.mockReturnValue(em);
 
   return {
     service: new UsersService(
@@ -129,6 +132,18 @@ const createService = (
 };
 
 describe('UsersService role administration', () => {
+  it('rejects all authenticated access for a revoked or suspended external approval', async () => {
+    const user = { ...createUser(), memberAccessDisabled: true };
+    const { service, em } = createService(user);
+    em.findOne.mockResolvedValue({ localAccessEnabled: false });
+    await expect(service.currentUser(user as never)).rejects.toThrow(
+      'Accesul local este retras sau suspendat',
+    );
+    expect(em.findOne).toHaveBeenCalledWith('members', {
+      accountId: user.id,
+      localAccessGrantedAt: { $ne: null },
+    });
+  });
   it('returns only requested Orgo personal fields and uses the stored profile photo', () => {
     const user = createUser({
       avatarUrl: 'https://images.example.test/older.jpg',

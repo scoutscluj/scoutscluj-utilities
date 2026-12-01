@@ -1590,7 +1590,8 @@ export class MembershipService {
     if (!this.memberOrgo) return;
     // All network requests finish before taking any financial/member advisory lock.
     const member = await this.memberOrgo.verifyIdentity(entered.value);
-    if (!member?.orgoId) return;
+    // Local access is an operational approval, not a transfer of annual fees to Cluj.
+    if (!member?.orgoId || member.localAccessEnabled) return;
     const raw = await this.memberOrgo.serverRequest(
       '/api/v1/users/' + member.orgoId,
     );

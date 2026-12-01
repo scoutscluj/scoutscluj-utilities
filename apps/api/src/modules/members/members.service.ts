@@ -572,6 +572,7 @@ export class MembersService {
   ) {
     member.revision++;
     member.updatedAt = new Date();
+    const localOnly = member.localAccessEnabled || kind === 'local-profile';
     tx.create(MemberSync, {
       memberId: member.id,
       revision: member.revision,
@@ -588,8 +589,8 @@ export class MembersService {
                 ...member.orgoBase,
               }
             : member.remote,
-      state: ['local-profile'].includes(kind) ? 'local-only' : 'pending',
-      message: ['local-profile'].includes(kind)
+      state: localOnly ? 'local-only' : 'pending',
+      message: localOnly
         ? 'Date păstrate în fișa locală; nu sunt trimise în Orgo.'
         : 'În așteptarea sincronizării.',
     });
@@ -1684,6 +1685,10 @@ export class MembersService {
     b: Record<string, unknown>,
   ) {
     const m = await this.get(tx, id);
+    if (m.localAccessGrantedAt)
+      throw new BadRequestException(
+        'Gestionează accesul acestei persoane din Administrare → Utilizatori → Acces din alte centre.',
+      );
     const action = stringValue(b.action);
     if (action === 'withdraw') {
       if (!(await this.access(tx, user, m)).withdraw) denied();

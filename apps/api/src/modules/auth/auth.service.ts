@@ -25,6 +25,7 @@ export class AuthService {
     const orgoProfile = safeOrgoProfile(rawProfile);
     const { user, wasCreated } =
       await this.usersService.resolveOrCreateFromOrgoProfile(orgoProfile);
+    const currentUser = await this.usersService.currentUser(user);
     await this.orgoTokenService.capture(user.id, rawProfile);
     const sessionToken = this.sessionService.createSessionToken(user.id);
 
@@ -34,7 +35,7 @@ export class AuthService {
 
     return {
       session_token: sessionToken,
-      user: await this.usersService.currentUser(user),
+      user: currentUser,
       orgo_profile: orgoProfile,
       was_created: wasCreated,
     };

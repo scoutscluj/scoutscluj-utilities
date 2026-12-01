@@ -316,11 +316,13 @@
 >
 <section class="workspace">
 	<header class="registration-heading">
-		<div class="heading-title">
-			<h1>{paymentsView ? 'Plăți participare' : 'Înscrieri'}</h1>
-			<span class="row-count">{rows.length}</span>
-		</div>
-		<ActionMenu label="Acțiuni înscrieri" items={workspaceActions()} />
+		<h1>{paymentsView ? 'Plăți participare' : 'Înscrieri'}</h1>
+		<ActionMenu
+			label={paymentsView ? 'Acțiuni plăți' : 'Acțiuni înscrieri'}
+			visibleLabel={paymentsView ? 'Acțiuni plăți' : 'Acțiuni înscrieri'}
+			items={workspaceActions()}
+		/>
+		<p class="activity-context">{data.activity.title}</p>
 	</header>
 	{#if overview.capabilities.finance}<button
 			class="financial-brief"
@@ -333,9 +335,14 @@
 		</button>{/if}
 	{#if message}<FormFeedback {message} kind={failed ? 'error' : 'info'} />{/if}
 
-	<TableView compact label="Caută participantul sau ID-ul Orgo">
+	<TableView
+		compact
+		listSummary
+		label="Caută participantul sau ID-ul Orgo"
+		searchCaption="Caută participant"
+	>
 		{#snippet controls()}<label class="registration-filter"
-				><span>Filtrează</span><select
+				><span>Stare înscriere</span><select
 					aria-label="Filtrează"
 					bind:value={filter}
 					onchange={() => (selected = [])}
@@ -348,7 +355,7 @@
 						>Loc rezervat</option
 					><option value="unpaid">Sold de acoperit</option>{#if !paymentsView}<option
 							value="missing_consent">Acorduri de urmărit</option
-						><option value="handoff">Documente sau cash de primit</option>{/if}<option
+						><option value="handoff">Documente sau numerar de primit</option>{/if}<option
 						value="withdrawn">Doar retrași</option
 					>
 				</select></label
@@ -645,7 +652,7 @@
 			>
 		{:else if action === 'receipt'}<label
 				>Tip de înregistrare<select bind:value={method}
-					><option value="bank">Transfer bancar</option><option value="cash">Cash</option><option
+					><option value="bank">Transfer bancar</option><option value="cash">Numerar</option><option
 						value="support">Susținere din centrul local</option
 					><option value="refund">Restituire efectuată</option></select
 				></label
@@ -773,23 +780,16 @@
 
 <style>
 	.registration-heading {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) max-content;
+		align-items: center;
+		column-gap: 8px;
 		min-height: 44px;
 	}
-	.heading-title {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		min-width: 0;
+	.activity-context {
+		display: none;
 	}
-	.row-count {
-		font-size: 13px;
-		color: var(--sc-muted);
-		background: var(--sc-inset);
-		min-width: 24px;
-		padding: 3px 7px;
-		text-align: center;
-		border-radius: 6px;
-	}
+
 	button.financial-brief {
 		display: flex;
 		flex-wrap: wrap;
@@ -840,13 +840,7 @@
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
 	}
-	.registration-filter span {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-	}
+
 	.registration-filter select {
 		min-height: 44px;
 	}
@@ -859,13 +853,6 @@
 		display: grid;
 		gap: 8px;
 		min-width: 0;
-	}
-	header {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: 16px;
-		flex-wrap: wrap;
 	}
 	h1 {
 		font-size: clamp(24px, 3vw, 30px);
@@ -960,6 +947,21 @@
 	.attention {
 		color: var(--sc-danger);
 	}
+	@media (max-width: 760px) {
+		.workspace {
+			gap: 4px;
+		}
+		.activity-context {
+			grid-column: 1 / -1;
+			display: block;
+			margin: 0;
+			color: var(--sc-muted);
+			font-size: 0.8125rem;
+			line-height: 1.2;
+			overflow-wrap: anywhere;
+		}
+	}
+
 	@container (max-width: 900px) {
 		table,
 		tbody {
@@ -991,7 +993,8 @@
 			padding: 0;
 		}
 		.participant-line {
-			display: flex;
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) auto auto;
 			align-items: center;
 			gap: 4px;
 			padding: 8px 0;
@@ -1001,7 +1004,6 @@
 			align-items: center;
 			justify-content: space-between;
 			gap: 4px;
-			flex: 1;
 			min-width: 0;
 			min-height: 44px;
 			border: 0;

@@ -18,9 +18,7 @@
 <section class="finance-documents">
 	<div class="page-heading">
 		<div>
-			<p class="eyebrow">Financiar</p>
 			<h1>Documente financiare</h1>
-			<p>Bonuri, facturi și dovezi de plată pentru responsabilul financiar.</p>
 		</div>
 		<div class="page-actions">
 			{#if data.isFinanceManager && data.settings}
@@ -91,7 +89,6 @@
 	<section class="documents-section">
 		<div class="section-heading">
 			<div>
-				<p class="eyebrow">Registru</p>
 				<h2>{data.isFinanceManager ? 'Toate documentele' : 'Documentele mele'}</h2>
 			</div>
 			{#if data.isFinanceManager}
@@ -134,20 +131,11 @@
 		gap: 16px;
 	}
 
-	.eyebrow,
 	h1,
 	h2,
 	h3,
 	p {
 		margin: 0;
-	}
-
-	.eyebrow {
-		color: var(--sc-muted);
-		font-size: 0.78rem;
-		font-weight: 600;
-		letter-spacing: 0;
-		text-transform: uppercase;
 	}
 
 	h1 {
@@ -160,7 +148,6 @@
 		font-size: 1.35rem;
 	}
 
-	.page-heading p:not(.eyebrow),
 	.empty-state p {
 		color: var(--sc-muted);
 	}

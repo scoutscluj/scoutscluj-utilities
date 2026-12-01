@@ -210,7 +210,6 @@
 <a class="back-link" href={resolve('/profile')}>← Înapoi la profil</a>
 <header>
 	<h1>Setări notificări</h1>
-	<p>Alege pe ce dispozitive primești notificări.</p>
 </header>
 <article class="settings-card">
 	<h2>Notificări push</h2>
@@ -263,9 +262,9 @@
 		</p>
 	{:else if !notificationStatus.configured}
 		<p class="notice warning">Notificările nu sunt configurate încă pe server.</p>
-	{:else}
+	{:else if !notificationStatus.currentDeviceSubscribed}
 		<p class="notice">
-			Trebuie să activezi notificările din nou în aplicația nouă. Abonările vechi nu sunt importate.
+			Abonările vechi nu se transferă. Activează notificările pe acest dispozitiv.
 		</p>
 	{/if}
 
@@ -322,10 +321,6 @@
 		font-size: 28px;
 		font-weight: 600;
 		letter-spacing: -0.02em;
-	}
-	header p {
-		color: var(--sc-muted);
-		margin: 8px 0 0;
 	}
 	.settings-card {
 		max-width: 720px;

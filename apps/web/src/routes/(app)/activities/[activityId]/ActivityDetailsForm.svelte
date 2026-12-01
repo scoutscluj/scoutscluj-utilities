@@ -25,11 +25,6 @@
 		if (editing) editing.dirty = true;
 	}}
 >
-	<div>
-		<p class="panel-title">Detalii</p>
-		<p>Editează datele generale ale activității.</p>
-	</div>
-
 	<div class="form-grid">
 		<label class="wide">
 			<span>Nume</span>
@@ -92,14 +87,8 @@
 		box-shadow: var(--sc-shadow);
 	}
 
-	.panel-title,
 	p {
 		margin: 0;
-	}
-
-	.panel-title {
-		color: var(--sc-ink);
-		font-weight: 600;
 	}
 
 	p {

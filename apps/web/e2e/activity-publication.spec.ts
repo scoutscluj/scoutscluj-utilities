@@ -14,7 +14,7 @@ async function themeColor(page: Page, token: string) {
 	}, token);
 }
 async function openPublicationActions(page: Page) {
-	await page.getByRole('button', { name: 'Acțiuni de publicare', exact: true }).click();
+	await page.getByRole('button', { name: 'Acțiuni activitate', exact: true }).click();
 }
 
 test.beforeEach(async ({ page, request }) => {
@@ -63,7 +63,7 @@ test('receipt toggles require confirmation and preserve correction history', asy
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/activities/1/registrations');
 	const line = page.locator('.mobile-participant');
-	await line.getByRole('button', { name: /^Cash .* de primit/ }).click();
+	await line.getByRole('button', { name: /^Numerar .* de primit/ }).click();
 	await page
 		.getByRole('dialog')
 		.getByRole('button', { name: /Confirmă acord \+ cash/ })
@@ -81,14 +81,16 @@ test('receipt toggles require confirmation and preserve correction history', asy
 		'aria-pressed',
 		'false'
 	);
-	await line.getByRole('button', { name: /^Tranșe cash acoperite/ }).click();
+	await line.getByRole('button', { name: /^Tranșe în numerar acoperite/ }).click();
 	await expect(page.getByRole('dialog')).toContainText('150,00 RON');
 	await page.getByRole('dialog').screenshot({ path: '../../tmp/receipt-toggle-confirm.png' });
 	await page.getByRole('dialog').getByRole('button', { name: 'Păstrează confirmarea' }).click();
-	await expect(line.getByRole('button', { name: /^Tranșe cash acoperite/ })).toBeVisible();
-	await line.getByRole('button', { name: /^Tranșe cash acoperite/ }).click();
+	await expect(line.getByRole('button', { name: /^Tranșe în numerar acoperite/ })).toBeVisible();
+	await line.getByRole('button', { name: /^Tranșe în numerar acoperite/ }).click();
 	await page.getByRole('dialog').getByRole('button', { name: 'Confirmă: cash neprimit' }).click();
-	await expect(line.getByRole('button', { name: /^Cash .* de primit/ })).toHaveText('Cash 150 lei');
+	await expect(line.getByRole('button', { name: /^Numerar .* de primit/ })).toHaveText(
+		'Numerar 150 lei'
+	);
 	await page.reload();
 	const updated = await (await request.get('http://127.0.0.1:3019/test/row')).json();
 	expect(updated.consentState).toBe('awaiting');
@@ -155,7 +157,7 @@ test('mobile participant lines disclose details and preserve explicit paper and 
 	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 	await expect(line.getByText('Susținere CL', { exact: true })).toBeHidden();
 	await expect(line.getByRole('button', { name: /^Acord pentru/ })).toBeVisible();
-	await expect(line.getByRole('button', { name: /^Cash .* de primit/ })).toBeVisible();
+	await expect(line.getByRole('button', { name: /^Numerar .* de primit/ })).toBeVisible();
 	expect((await line.boundingBox())!.height).toBeLessThan(90);
 	await line.screenshot({ path: '../../tmp/mobile-participant-line.png' });
 	await page.setViewportSize({ width: 320, height: 740 });
@@ -180,7 +182,7 @@ test('mobile participant lines disclose details and preserve explicit paper and 
 	await page.getByRole('searchbox', { name: 'Caută participantul sau ID-ul Orgo' }).fill('absent');
 	await expect(toggle).toBeHidden();
 	await page.getByRole('searchbox', { name: 'Caută participantul sau ID-ul Orgo' }).fill('');
-	await line.getByRole('button', { name: /^Cash .* de primit/ }).click();
+	await line.getByRole('button', { name: /^Numerar .* de primit/ }).click();
 	await page
 		.getByRole('dialog')
 		.getByRole('button', { name: /Confirmă acord \+ cash/ })
@@ -192,15 +194,17 @@ test('mobile participant lines disclose details and preserve explicit paper and 
 		.getByRole('dialog')
 		.getByRole('button', { name: 'Închide dialogul', exact: true })
 		.click();
-	await expect(line.getByRole('button', { name: /^Cash .* de primit/ })).toHaveCount(0);
-	await expect(line.getByRole('button', { name: /^Acord pentru/ })).toHaveText('AP ✓');
+	await expect(line.getByRole('button', { name: /^Numerar .* de primit/ })).toHaveCount(0);
+	await expect(line.getByRole('button', { name: /^Acord pentru/ })).toHaveText('Acord ✓');
 	await page.reload();
 	await expect(line.getByRole('button', { name: /^Acord pentru/ })).toHaveCSS(
 		'background-color',
 		await themeColor(page, '--sc-success-control-bg')
 	);
-	await expect(line.getByRole('button', { name: /^Tranșe cash acoperite/ })).toHaveText('Cash ✓');
-	await expect(line.getByRole('button', { name: /^Tranșe cash acoperite/ })).toHaveCSS(
+	await expect(line.getByRole('button', { name: /^Tranșe în numerar acoperite/ })).toHaveText(
+		'Numerar ✓'
+	);
+	await expect(line.getByRole('button', { name: /^Tranșe în numerar acoperite/ })).toHaveCSS(
 		'background-color',
 		await themeColor(page, '--sc-success-control-bg')
 	);
@@ -228,7 +232,7 @@ test('narrow participant lines wrap names and respect missing cash permissions',
 	await page.goto('/activities/1/registrations');
 	const line = page.locator('.mobile-participant');
 	await expect(line.getByText('Pregătitoare', { exact: true })).toBeVisible();
-	await expect(line.getByRole('button', { name: /^Cash/ })).toHaveCount(0);
+	await expect(line.getByRole('button', { name: /^Numerar/ })).toHaveCount(0);
 	await expect(line.getByRole('button', { name: /^Acord pentru/ })).toBeVisible();
 	await line.getByRole('button', { name: /Alexandru Ștefan.*Pregătitoare/ }).click();
 	await expect(line.getByText('Sold', { exact: true })).toHaveCount(0);
@@ -513,7 +517,9 @@ test('handoff confirms paper and cash with one explicit action and displays the 
 		cashKeys: ['cash'],
 		cashBani: 15000
 	});
-	await expect(page.getByRole('status')).toContainText('acord fizic primit și numerar încasat');
+	await expect(
+		page.getByRole('status').filter({ hasText: 'acord fizic primit și numerar încasat' })
+	).toBeVisible();
 	const row = await (await request.get('http://127.0.0.1:3019/test/row')).json();
 	expect(row.consentState).toBe('paper_received');
 	expect(row.cashRemainingBani).toBe(0);
@@ -521,12 +527,12 @@ test('handoff confirms paper and cash with one explicit action and displays the 
 	await expect(page).toHaveURL(/\/activities\/1\/registrations$/);
 	await receipt.getByRole('button', { name: 'Închide dialogul' }).click();
 	const line = page.getByRole('button', {
-		name: /^Tranșe cash acoperite pentru Participant de test/
+		name: /^Tranșe în numerar acoperite pentru Participant de test/
 	});
-	await expect(line).toHaveText('Cash ✓');
+	await expect(line).toHaveText('Numerar ✓');
 	await expect(line).toHaveAttribute('aria-pressed', 'true');
 	await expect(
-		page.getByRole('button', { name: /^Cash .* de primit de la Participant de test/ })
+		page.getByRole('button', { name: /^Numerar .* de primit de la Participant de test/ })
 	).toHaveCount(0);
 	await expect(
 		page.getByRole('button', { name: /^Acord pentru Participant de test:/ })
@@ -671,7 +677,7 @@ test('registration table opens signed agreements and keeps the public controls i
 			await themeColor(page, '--sc-review-control-bg')
 		);
 		await expect(pending).toHaveCSS('color', await themeColor(page, '--sc-review-control-ink'));
-		await expect(page.getByRole('button', { name: /^Cash |^Tranșe cash/ })).toHaveCount(0);
+		await expect(page.getByRole('button', { name: /^Numerar |^Tranșe în numerar/ })).toHaveCount(0);
 		await pending.click();
 		await expect(
 			dialog.getByText('Verifică PDF-ul înainte de acceptare', { exact: true })
@@ -700,7 +706,7 @@ test('registration table opens signed agreements and keeps the public controls i
 	const accepted = page.getByRole('button', {
 		name: /^Acord pentru Participant de test: Acord digital acceptat/
 	});
-	await expect(accepted).toHaveText('AP ✓');
+	await expect(accepted).toHaveText('Acord ✓');
 	await expect(accepted.locator('svg')).toHaveCount(0);
 	await expect(accepted).toHaveCSS(
 		'background-color',
@@ -777,7 +783,9 @@ for (const state of ['pending', 'waitlisted'] as const) {
 				'background-color',
 				await themeColor(page, '--sc-review-control-bg')
 			);
-			await expect(page.getByRole('button', { name: /^Cash |^Tranșe cash/ })).toHaveCount(0);
+			await expect(page.getByRole('button', { name: /^Numerar |^Tranșe în numerar/ })).toHaveCount(
+				0
+			);
 			await pending.click();
 			await expect(dialog.getByRole('link', { name: 'acord-semnat.pdf' })).toBeVisible();
 			await expect(
@@ -801,7 +809,7 @@ for (const state of ['pending', 'waitlisted'] as const) {
 		const accepted = page.getByRole('button', {
 			name: /^Acord pentru Participant de test: Acord digital acceptat/
 		});
-		await expect(accepted).toHaveText('AP ✓');
+		await expect(accepted).toHaveText('Acord ✓');
 		await expect(accepted).toHaveCSS(
 			'background-color',
 			await themeColor(page, '--sc-success-control-bg')
@@ -836,7 +844,7 @@ test('receipt controls respect consent and financial capabilities', async ({ pag
 	await page.goto('/activities/1/registrations');
 	await expect(page.getByRole('button', { name: 'Deschide acordul digital' })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: /^Acord pentru/ })).toHaveCount(0);
-	await expect(page.getByRole('button', { name: /^Cash .* de primit/ })).toBeVisible();
+	await expect(page.getByRole('button', { name: /^Numerar .* de primit/ })).toBeVisible();
 	await expect(page.getByRole('button', { name: /Acord fizic primit|Confirmă acord/ })).toHaveCount(
 		0
 	);

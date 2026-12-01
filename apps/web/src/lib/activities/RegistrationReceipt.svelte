@@ -196,7 +196,7 @@
 			>{/if}
 		{#each cash as item, index (item.key)}
 			<button class="secondary" disabled={busy} onclick={() => receive(false, [item.key])}
-				>Cash {money(item.remainingBani)} primit{cash.length > 1
+				>Numerar {money(item.remainingBani)} primit{cash.length > 1
 					? ` · tranșa ${index + 1}`
 					: ''}</button
 			>
@@ -204,7 +204,7 @@
 		{#if capabilities.finance && eligible && !cash.length}<small>Nimic de încasat cash</small>{/if}
 		{#if eligible && agreementReceived && capabilities.consent}
 			<button class="secondary received" disabled={busy} onclick={() => askUndo('paper')}
-				>AP ✓ · corectează primirea</button
+				>Acord ✓ · corectează primirea</button
 			>
 		{/if}
 		{#if eligible && capabilities.finance && cashReceipts.length}
@@ -258,7 +258,9 @@
 				>{#if agreementAwaitingVerification}<Eye
 						size={14}
 						aria-hidden="true"
-					/>{/if}AP{agreementReceived ? ' ✓' : ''}</button
+					/>{/if}{agreementAwaitingVerification ? 'Verifică acordul' : 'Acord'}{agreementReceived
+					? ' ✓'
+					: ''}</button
 			>
 		{/if}
 		{#if cash.length}
@@ -266,17 +268,17 @@
 				class="secondary compact-trigger"
 				aria-pressed="false"
 				disabled={busy}
-				aria-label={`Cash ${money(cashTotal)} de primit de la ${row.memberName}`}
-				onclick={() => (receiptOpen = true)}>Cash {compactCash} lei</button
+				aria-label={`Numerar ${money(cashTotal)} de primit de la ${row.memberName}`}
+				onclick={() => (receiptOpen = true)}>Numerar {compactCash} lei</button
 			>
 		{:else if cashReceived}
 			<button
 				class="secondary compact-trigger received"
 				disabled={busy}
-				aria-label={`Tranșe cash acoperite pentru ${row.memberName}`}
+				aria-label={`Tranșe în numerar acoperite pentru ${row.memberName}`}
 				aria-pressed="true"
 				onclick={() => (cashReceipts.length ? askUndo('cash') : (receiptOpen = true))}
-				>Cash ✓</button
+				>Numerar ✓</button
 			>
 		{/if}
 	</div>
@@ -398,6 +400,13 @@
 		padding: 6px 8px;
 		white-space: nowrap;
 		font-size: 12px;
+	}
+	@media (max-width: 760px) {
+		button.compact-trigger {
+			max-inline-size: 88px;
+			white-space: normal;
+			line-height: 1.15;
+		}
 	}
 	.receipt {
 		display: grid;

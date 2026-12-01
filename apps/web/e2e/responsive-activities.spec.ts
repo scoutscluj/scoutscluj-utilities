@@ -56,6 +56,26 @@ for (const theme of ['light', 'dark'] as const) {
 					expect(metrics.firstRowY).not.toBeNull();
 					expect(metrics.firstRowY!).toBeLessThanOrEqual(340);
 				}
+				if (name === 'new-activity') {
+					if (width === 390)
+						await expect(
+							page.getByRole('status').filter({ hasText: 'Pasul 1 din 6' })
+						).toBeVisible();
+					else await expect(page.locator('[aria-current="step"]')).toHaveText('Detalii');
+					await expect(page.getByLabel('Nume', { exact: true })).toBeVisible();
+				}
+				if (name === 'activity-settings') {
+					if (width === 390) await expect(page.getByLabel('Secțiune setări')).toBeVisible();
+					else
+						await expect(
+							page
+								.getByRole('navigation', { name: 'Setările activității' })
+								.getByRole('link', { name: 'General' })
+						).toHaveAttribute('aria-current', 'page');
+					await expect(
+						page.locator('#app-navigation').getByRole('link', { name: 'General', exact: true })
+					).toHaveCount(0);
+				}
 				await expectThemeContrast(page);
 				await expectRenderedContrast(page);
 			}

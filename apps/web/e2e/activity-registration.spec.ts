@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 async function registrationAction(page: Page, label: string) {
-	await page.getByRole('button', { name: 'Acțiuni înscrieri', exact: true }).click();
+	await page.getByRole('button', { name: /^Acțiuni (înscrieri|plăți)$/ }).click();
 	await page.getByRole('menuitem', { name: label, exact: true }).click();
 }
 
@@ -235,14 +235,16 @@ test('new activity wizard configures a different organizer, departments and part
 	await page.getByRole('button', { name: 'Continuă →' }).click();
 	await page.getByRole('combobox', { name: 'Organizator', exact: true }).selectOption('2');
 	await page.getByRole('button', { name: 'Continuă →' }).click();
-	await expect(page.getByRole('heading', { name: '3. Înscrieri' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Înscrieri', exact: true })).toBeVisible();
 	await page.getByRole('button', { name: 'Continuă →' }).click();
-	await expect(page.getByRole('heading', { name: '4. Acord de participare' })).toBeVisible();
+	await expect(
+		page.getByRole('heading', { name: 'Acord de participare', exact: true })
+	).toBeVisible();
 	await page.getByRole('button', { name: 'Pregătește acordul acestei activități' }).click();
 	await page.locator('#consent-commonActivities').fill('Drumeții și ateliere pentru participanți.');
 	await expect(page.getByRole('link', { name: /Descarcă un acord de verificare/ })).toHaveCount(0);
 	await page.getByRole('button', { name: 'Continuă →' }).click();
-	await expect(page.getByRole('heading', { name: '5. Taxă și plată' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Taxă și plată', exact: true })).toBeVisible();
 	await page.getByLabel('Taxă de participare, în lei', { exact: true }).fill('525');
 	await page.getByRole('button', { name: 'Continuă →' }).click();
 	await page.getByRole('button', { name: 'Creează activitatea', exact: true }).click();

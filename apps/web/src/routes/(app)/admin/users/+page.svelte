@@ -122,35 +122,41 @@
 <section class="users-page">
 	<div class="page-heading">
 		<div>
-			<p class="eyebrow">Admin</p>
 			<h1>Utilizatori</h1>
-			<p>Roluri pentru utilizatorii care există deja în baza de date.</p>
 		</div>
 		<div class="heading-actions">
-			<div class="count-pill">{data.users.length} utilizatori</div>
 			<a class="count-pill" href={resolve('/admin/users/local-access')}>Acces din alte centre</a>
 		</div>
 	</div>
 
-	<TableToolbar>
-		{#snippet filters()}
-			<label
-				>Caută utilizator<input
-					type="search"
-					bind:value={search}
-					oninput={() => (currentPage = 0)}
-					placeholder="Nume, email sau ID Orgo"
-				/></label
-			>
-			<label
-				>Rol<select bind:value={roleFilter} onchange={() => (currentPage = 0)}
-					><option value="">Toate rolurile</option>{#each data.roleOrder as role (role)}<option
-							value={role}>{formatRole(role)}</option
-						>{/each}</select
-				></label
-			>
-		{/snippet}
-	</TableToolbar>
+	<div class="registry-controls">
+		<TableToolbar>
+			{#snippet filters()}
+				<label class="filter-field"
+					><span>Caută utilizator</span><input
+						type="search"
+						bind:value={search}
+						oninput={() => (currentPage = 0)}
+						placeholder="Nume, email sau ID Orgo"
+					/></label
+				>
+				<label class="filter-field"
+					><span>Rol</span><select bind:value={roleFilter} onchange={() => (currentPage = 0)}
+						><option value="">Toate rolurile</option>{#each data.roleOrder as role (role)}<option
+								value={role}>{formatRole(role)}</option
+							>{/each}</select
+					></label
+				>
+			{/snippet}
+		</TableToolbar>
+		<p class="result-count" role="status">
+			{filteredUsers.length}
+			{filteredUsers.length === 1
+				? 'utilizator'
+				: 'utilizatori'}{#if filteredUsers.length !== data.users.length}
+				din {data.users.length}{/if}
+		</p>
+	</div>
 	{#if filteredUsers.length}
 		<div class="user-table" use:highlightSearch={search} role="table" aria-label="Utilizatori">
 			<div class="table-header" role="row">
@@ -300,6 +306,7 @@
 		bind:page={currentPage}
 		bind:pageSize
 		total={filteredUsers.length}
+		hideSinglePage
 		loadedTotal={data.users.length}
 		label="Paginile utilizatorilor"
 	/>
@@ -357,6 +364,14 @@
 </Dialog.Root>
 
 <style>
+	.registry-controls :global(.sc-table-toolbar) {
+		margin-bottom: 8px;
+	}
+	.result-count {
+		margin: 0;
+		color: var(--sc-muted);
+		font-size: 0.875rem;
+	}
 	.heading-actions {
 		display: flex;
 		flex-wrap: wrap;
@@ -386,19 +401,10 @@
 		gap: 16px;
 	}
 
-	.eyebrow,
 	h1,
 	h2,
 	p {
 		margin: 0;
-	}
-
-	.eyebrow {
-		color: var(--sc-muted);
-		font-size: 0.78rem;
-		font-weight: 600;
-		letter-spacing: 0;
-		text-transform: uppercase;
 	}
 
 	h1 {
@@ -412,7 +418,6 @@
 		font-size: 0.96rem;
 	}
 
-	.page-heading p:not(.eyebrow),
 	.email,
 	.muted-cell,
 	.empty-state p {
@@ -754,6 +759,12 @@
 		gap: 2px;
 	}
 
+	label.filter-field {
+		display: grid;
+		align-items: start;
+		gap: 5px;
+		font-size: 0.875rem;
+	}
 	label {
 		display: flex;
 		align-items: center;

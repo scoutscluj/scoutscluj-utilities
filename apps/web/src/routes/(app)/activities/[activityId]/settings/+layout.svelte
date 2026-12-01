@@ -56,11 +56,10 @@
 			display: block;
 		}
 		.mobile-section span {
-			position: absolute;
-			width: 1px;
-			height: 1px;
-			overflow: hidden;
-			clip-path: inset(50%);
+			display: block;
+			margin-bottom: 6px;
+			color: var(--sc-muted);
+			font-size: 0.875rem;
 		}
 		.mobile-section select {
 			width: 100%;

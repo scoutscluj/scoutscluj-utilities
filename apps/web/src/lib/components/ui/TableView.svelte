@@ -6,14 +6,18 @@
 	let {
 		children,
 		label = 'Caută în tabel',
+		searchCaption = label,
 		paginated = true,
 		compact = false,
+		listSummary = false,
 		controls
 	}: {
 		children: Snippet;
 		label?: string;
+		searchCaption?: string;
 		paginated?: boolean;
 		compact?: boolean;
+		listSummary?: boolean;
 		controls?: Snippet;
 	} = $props();
 	let query = $state('');
@@ -51,11 +55,11 @@
 	});
 </script>
 
-<div class="sc-table-view" class:compact>
+<div class="sc-table-view" class:compact class:with-summary={listSummary}>
 	<div class="sc-table-view-controls">
 		<TableToolbar
 			>{#snippet filters()}<label
-					><span class:sc-sr-only={compact}>{label}</span><input
+					><span class:sc-sr-only={compact && !listSummary}>{searchCaption}</span><input
 						type="search"
 						bind:value={query}
 						oninput={() => (page = 0)}
@@ -65,6 +69,10 @@
 				>{@render controls?.()}{/snippet}</TableToolbar
 		>
 	</div>
+	{#if listSummary}<p class="sc-table-result-count" role="status">
+			{total}
+			{total === 1 ? 'rezultat' : 'rezultate'}
+		</p>{/if}
 	<div class="sc-table-view-content" bind:this={container} use:highlightSearch={query}>
 		{@render children()}
 	</div>
@@ -72,7 +80,7 @@
 			Niciun rezultat pentru căutarea aleasă.
 		</p>{/if}
 	{#if paginated}<div class="sc-table-view-controls">
-			<TablePagination bind:page bind:pageSize {total} {loadedTotal} />
+			<TablePagination bind:page bind:pageSize {total} {loadedTotal} hideSinglePage={listSummary} />
 		</div>{/if}
 </div>
 
@@ -99,6 +107,18 @@
 	.sc-table-view-content {
 		overflow-x: auto;
 	}
+	.with-summary :global(.sc-table-toolbar) {
+		margin-bottom: 3px;
+	}
+	.with-summary :global(.sc-table-filters input[type='search']) {
+		min-height: 44px;
+	}
+	.sc-table-result-count {
+		margin: 0 0 2px;
+		font-size: 0.8125rem;
+		line-height: 1.2;
+		color: var(--sc-muted);
+	}
 	.sc-table-empty {
 		color: var(--sc-muted);
 		text-align: center;
@@ -107,6 +127,7 @@
 	}
 	@media print {
 		.sc-table-view-controls,
+		.sc-table-result-count,
 		.sc-table-empty {
 			display: none;
 		}

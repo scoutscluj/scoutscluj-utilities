@@ -85,7 +85,9 @@
 		{:else if child.href && !child.disabled}
 			{@const href = menuHref(child.href)}
 			{@const active =
-				child.href === '/admin/finance' ? pathname === href : isPathActive(href, pathname)}
+				child.href === '/admin/finance' || child.href === '/finance'
+					? pathname === href
+					: isPathActive(href, pathname)}
 			<a {href} class:active onclick={closeMobile} aria-current={active ? 'page' : undefined}
 				>{child.label}</a
 			>

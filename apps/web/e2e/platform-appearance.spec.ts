@@ -156,6 +156,20 @@ for (const theme of ['light', 'dark'] as const)
 				if (route === '/profile/notifications')
 					await expect(page.getByText('Se încarcă setările…')).toHaveCount(0);
 				await captureWorkspace(page, `platform-${name}-${width}-${theme}`);
+				if (route === '/finance/documents') {
+					const documentActions = page.getByRole('button', {
+						name: 'Acțiuni pentru Bon echipament camp.pdf'
+					});
+					await expect(
+						page.getByRole('button', { name: 'Trimite la contabilitate', exact: true })
+					).toBeVisible();
+					await documentActions.click();
+					await expect(page.getByRole('menuitem', { name: 'Descarcă documentul' })).toBeVisible();
+					await page.getByRole('menuitem', { name: 'Editează documentul' }).click();
+					await expect(page.getByRole('dialog', { name: 'Editează documentul' })).toBeVisible();
+					await closeDialog(page);
+				}
+
 				if (route === '/sediu/inventar' && width <= 1280) {
 					await expect(page.locator('.table-shell')).toBeHidden();
 					await expect(page.locator('.card-list')).toBeVisible();

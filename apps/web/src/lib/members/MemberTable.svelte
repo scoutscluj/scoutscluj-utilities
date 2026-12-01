@@ -762,6 +762,7 @@
 	</table>
 </div>
 <TablePagination
+	hideSinglePage
 	bind:page
 	bind:pageSize
 	total={filtered.length}

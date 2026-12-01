@@ -2,9 +2,10 @@
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { Download, Pencil, RefreshCcw, RotateCcw, Send, Trash2, X } from '@lucide/svelte';
+	import { Send, X } from '@lucide/svelte';
 	import { Dialog } from 'bits-ui';
 	import { toast } from 'svelte-sonner';
+	import ActionMenu from '$lib/components/ui/ActionMenu.svelte';
 	import DocumentPreview from '$lib/components/finance/DocumentPreview.svelte';
 	import { financialStatusLabels, formatBytes, formatDateTime } from '$lib/finance/document-format';
 	import type { FinancialDocument, FinancialDocumentStatus } from './+page.server';
@@ -19,6 +20,7 @@
 	let localDocument = $state<FinancialDocument | undefined>();
 	let editDialogOpen = $state(false);
 	let sendPending = $state(false);
+	let deleteForm = $state<HTMLFormElement>();
 
 	const currentDocument = $derived(localDocument ?? document);
 
@@ -37,6 +39,15 @@
 	const displayStatus = $derived(
 		legacyReadyStatuses.has(currentDocument.status) ? 'ready_to_send' : currentDocument.status
 	);
+
+	const handoff = $derived.by(() => {
+		const { status } = currentDocument;
+		if (status === 'send_failed') return { action: 'retry', label: 'Reîncearcă trimiterea' };
+		if (status === 'sent') return { action: 'resend', label: 'Retrimite la contabilitate' };
+		if (manuallySendableStatuses.has(status))
+			return { action: 'send', label: 'Trimite la contabilitate' };
+	});
+	const fileHref = $derived(resolve(`/finance/documents/${currentDocument.id}/file`));
 
 	type DocumentActionPayload = {
 		message?: string;
@@ -128,82 +139,39 @@
 
 	<div class="actions-area" aria-label="Acțiuni document">
 		{#if isFinanceManager}
-			{#if currentDocument.status === 'send_failed'}
+			{#if handoff}
 				<form method="POST" action="?/sendDocument" use:enhance={handleSendSubmit}>
 					<input type="hidden" name="documentId" value={currentDocument.id} />
-					<input type="hidden" name="handoffAction" value="retry" />
-					<button
-						class="icon-action primary"
-						type="submit"
-						disabled={sendPending}
-						aria-label="Reîncearcă trimiterea"
-						title="Reîncearcă trimiterea"
-					>
-						<RefreshCcw size={16} strokeWidth={2.4} aria-hidden="true" />
-					</button>
-				</form>
-			{:else if currentDocument.status === 'sent'}
-				<form method="POST" action="?/sendDocument" use:enhance={handleSendSubmit}>
-					<input type="hidden" name="documentId" value={currentDocument.id} />
-					<input type="hidden" name="handoffAction" value="resend" />
-					<button
-						class="icon-action primary"
-						type="submit"
-						disabled={sendPending}
-						aria-label="Retrimite la contabilitate"
-						title="Retrimite la contabilitate"
-					>
-						<RotateCcw size={16} strokeWidth={2.4} aria-hidden="true" />
-					</button>
-				</form>
-			{:else if manuallySendableStatuses.has(currentDocument.status)}
-				<form method="POST" action="?/sendDocument" use:enhance={handleSendSubmit}>
-					<input type="hidden" name="documentId" value={currentDocument.id} />
-					<input type="hidden" name="handoffAction" value="send" />
-					<button
-						class="icon-action primary"
-						type="submit"
-						disabled={sendPending}
-						aria-label="Trimite la contabilitate"
-						title="Trimite la contabilitate"
-					>
-						<Send size={16} strokeWidth={2.4} aria-hidden="true" />
+					<input type="hidden" name="handoffAction" value={handoff.action} />
+					<button class="handoff-action" type="submit" disabled={sendPending}>
+						<Send size={16} aria-hidden="true" />
+						{sendPending ? 'Se trimite…' : handoff.label}
 					</button>
 				</form>
 			{/if}
-
-			<button
-				class="icon-action"
-				type="button"
-				aria-label="Editează documentul"
-				title="Editează documentul"
-				onclick={() => (editDialogOpen = true)}
+			<ActionMenu
+				label={`Acțiuni pentru ${currentDocument.originalFilename}`}
+				items={[
+					{ label: 'Editează documentul', action: () => (editDialogOpen = true) },
+					{ label: 'Descarcă documentul', action: () => window.location.assign(fileHref) },
+					{
+						label: 'Șterge documentul',
+						destructive: true,
+						action: () => deleteForm?.requestSubmit()
+					}
+				]}
+			/>
+			<form
+				hidden
+				bind:this={deleteForm}
+				method="POST"
+				action="?/deleteDocument"
+				onsubmit={confirmDelete}
 			>
-				<Pencil size={16} strokeWidth={2.4} aria-hidden="true" />
-			</button>
-		{/if}
-
-		<a
-			class="icon-action"
-			href={resolve(`/finance/documents/${currentDocument.id}/file`)}
-			aria-label="Descarcă documentul"
-			title="Descarcă documentul"
-		>
-			<Download size={16} strokeWidth={2.4} aria-hidden="true" />
-		</a>
-
-		{#if isFinanceManager}
-			<form method="POST" action="?/deleteDocument" onsubmit={confirmDelete}>
 				<input type="hidden" name="documentId" value={currentDocument.id} />
-				<button
-					class="icon-action danger"
-					type="submit"
-					aria-label="Șterge documentul"
-					title="Șterge documentul"
-				>
-					<Trash2 size={16} strokeWidth={2.4} aria-hidden="true" />
-				</button>
 			</form>
+		{:else}
+			<a href={fileHref}>Descarcă documentul</a>
 		{/if}
 	</div>
 </article>
@@ -395,11 +363,27 @@
 		padding-left: 10px;
 	}
 
-	.actions-area form {
-		display: contents;
+	.handoff-action {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 44px;
+		padding: 6px 10px;
+		border: 1px solid var(--sc-control-border);
+		border-radius: 7px;
+		background: var(--sc-surface);
+		color: var(--sc-link);
+		font: inherit;
+		font-size: 0.8125rem;
+		font-weight: 600;
+		cursor: pointer;
 	}
-
-	.icon-action,
+	.handoff-action:hover {
+		background: var(--sc-accent-soft);
+	}
+	.handoff-action:disabled {
+		cursor: wait;
+	}
 	:global(.dialog-icon-button) {
 		width: 34px;
 		height: 34px;
@@ -415,39 +399,11 @@
 		cursor: pointer;
 	}
 
-	.icon-action:hover,
 	:global(.dialog-icon-button:hover) {
 		border-color: var(--sc-control-border);
 		background: var(--sc-canvas);
 	}
 
-	.icon-action:disabled {
-		cursor: wait;
-		opacity: 0.62;
-	}
-
-	.icon-action.primary {
-		border-color: var(--sc-accent);
-		background: var(--sc-accent);
-		color: var(--sc-on-accent);
-	}
-
-	.icon-action.primary:hover {
-		border-color: var(--sc-danger);
-		background: var(--sc-accent-hover);
-	}
-
-	.icon-action.danger {
-		border-color: var(--sc-control-border);
-		background: var(--sc-accent-soft);
-		color: var(--sc-danger);
-	}
-
-	.icon-action.danger:hover {
-		background: var(--sc-accent-soft);
-	}
-
-	.icon-action:focus-visible,
 	:global(.dialog-icon-button:focus-visible),
 	.primary-action:focus-visible,
 	:global(.secondary-action:focus-visible) {

@@ -75,16 +75,17 @@
 <main>
 	<a href={resolve('/activities')}>← Activități</a>
 	<h1>Pregătește o activitate nouă</h1>
-	<p>
-		Parcurge configurarea inițială. Toate informațiile pot fi modificate ulterior din Setările
-		activității.
-	</p>
-	<nav aria-label="Pașii configurării">
-		{#each steps as label, index (index)}<span
-				aria-current={index === step ? 'step' : undefined}
-				class:active={index === step}>{index + 1}. {label}</span
-			>{/each}
-	</nav>
+	<div class="progress">
+		<p class="mobile-progress" role="status">
+			Pasul {step + 1} din {steps.length} · <strong>{steps[step]}</strong>
+		</p>
+		<ol aria-label="Pașii configurării">
+			{#each steps as label, index (index)}
+				<li aria-current={index === step ? 'step' : undefined}>{label}</li>
+			{/each}
+		</ol>
+		{#if step === 0}<p>Poți modifica setările și după creare.</p>{/if}
+	</div>
 	<form
 		method="POST"
 		bind:this={node}
@@ -103,7 +104,7 @@
 	>
 		<input type="hidden" name="payload" value={payload} />
 		{#if step === 0}<section>
-				<h2>1. Detalii despre activitate</h2>
+				<h2>Detalii despre activitate</h2>
 				<label>Nume<input bind:value={value.title} maxlength="255" required /></label><label
 					>Tip<select bind:value={value.type}
 						>{#each activityTypeOptions as option (option.value)}<option value={option.value}
@@ -128,7 +129,7 @@
 				>
 			</section>{/if}
 		{#if step === 1}<section>
-				<h2>2. Cine organizează și ce departamente folosiți?</h2>
+				<h2>Cine organizează și ce departamente folosiți?</h2>
 				<ActivityTeamFields
 					users={data.teamOptions}
 					bind:coordinatorId={value.coordinatorId}
@@ -144,7 +145,7 @@
 				</fieldset>
 			</section>{/if}
 		{#if step >= 2 && step <= 4}<section>
-				<h2>{step + 1}. {steps[step]}</h2>
+				<h2>{steps[step]}</h2>
 				<RegistrationSettingsEditor
 					{submissionIssues}
 					activity={value}
@@ -159,7 +160,7 @@
 				/>
 			</section>{/if}
 		{#if step === 5}<section>
-				<h2>6. Verifică înainte de creare</h2>
+				<h2>Verifică înainte de creare</h2>
 				<label class="choice"
 					><input type="checkbox" bind:checked={value.registrationSettings.published} />Publică
 					activitatea imediat după creare</label
@@ -229,7 +230,6 @@
 		line-height: 1.6;
 		color: var(--sc-ink-muted);
 	}
-	nav,
 	footer,
 	.choice {
 		display: flex;
@@ -237,15 +237,34 @@
 		align-items: center;
 		flex-wrap: wrap;
 	}
-	nav span {
-		padding: 8px 12px;
-		background: var(--sc-surface);
-		border-radius: 7px;
-		color: var(--sc-ink-muted);
+	.progress {
+		display: grid;
+		gap: 8px;
 	}
-	nav .active {
-		background: var(--sc-accent);
-		color: var(--sc-on-accent);
+	.progress ol {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px 26px;
+		margin: 0;
+		padding: 0 0 10px 24px;
+		border-bottom: 1px solid var(--sc-border);
+		color: var(--sc-muted);
+	}
+	.progress li[aria-current='step'],
+	.mobile-progress strong {
+		color: var(--sc-ink);
+		font-weight: 700;
+	}
+	.mobile-progress {
+		display: none;
+	}
+	@media (max-width: 760px) {
+		.progress ol {
+			display: none;
+		}
+		.mobile-progress {
+			display: block;
+		}
 	}
 	section {
 		display: grid;

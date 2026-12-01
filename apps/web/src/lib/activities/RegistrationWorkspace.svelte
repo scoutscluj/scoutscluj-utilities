@@ -318,9 +318,13 @@
 	<header class="registration-heading">
 		<div class="heading-title">
 			<h1>{paymentsView ? 'Plăți participare' : 'Înscrieri'}</h1>
-			<span class="row-count">{rows.length}</span>
+			<p class="activity-context">{data.activity.title}</p>
 		</div>
-		<ActionMenu label="Acțiuni înscrieri" items={workspaceActions()} />
+		<ActionMenu
+			label={paymentsView ? 'Acțiuni plăți' : 'Acțiuni înscrieri'}
+			visibleLabel={paymentsView ? 'Acțiuni plăți' : 'Acțiuni înscrieri'}
+			items={workspaceActions()}
+		/>
 	</header>
 	{#if overview.capabilities.finance}<button
 			class="financial-brief"
@@ -333,9 +337,9 @@
 		</button>{/if}
 	{#if message}<FormFeedback {message} kind={failed ? 'error' : 'info'} />{/if}
 
-	<TableView compact label="Caută participantul sau ID-ul Orgo">
+	<TableView compact listSummary label="Caută participantul sau ID-ul Orgo">
 		{#snippet controls()}<label class="registration-filter"
-				><span>Filtrează</span><select
+				><span>Stare înscriere</span><select
 					aria-label="Filtrează"
 					bind:value={filter}
 					onchange={() => (selected = [])}
@@ -348,7 +352,7 @@
 						>Loc rezervat</option
 					><option value="unpaid">Sold de acoperit</option>{#if !paymentsView}<option
 							value="missing_consent">Acorduri de urmărit</option
-						><option value="handoff">Documente sau cash de primit</option>{/if}<option
+						><option value="handoff">Documente sau numerar de primit</option>{/if}<option
 						value="withdrawn">Doar retrași</option
 					>
 				</select></label
@@ -645,7 +649,7 @@
 			>
 		{:else if action === 'receipt'}<label
 				>Tip de înregistrare<select bind:value={method}
-					><option value="bank">Transfer bancar</option><option value="cash">Cash</option><option
+					><option value="bank">Transfer bancar</option><option value="cash">Numerar</option><option
 						value="support">Susținere din centrul local</option
 					><option value="refund">Restituire efectuată</option></select
 				></label
@@ -775,21 +779,24 @@
 	.registration-heading {
 		min-height: 44px;
 	}
+	.activity-context {
+		display: none;
+	}
+	@media (max-width: 760px) {
+		.activity-context {
+			display: block;
+			margin: 0;
+			color: var(--sc-muted);
+			font-size: 0.8125rem;
+			overflow-wrap: anywhere;
+		}
+	}
 	.heading-title {
-		display: flex;
-		align-items: center;
-		gap: 10px;
+		display: grid;
+		gap: 2px;
 		min-width: 0;
 	}
-	.row-count {
-		font-size: 13px;
-		color: var(--sc-muted);
-		background: var(--sc-inset);
-		min-width: 24px;
-		padding: 3px 7px;
-		text-align: center;
-		border-radius: 6px;
-	}
+
 	button.financial-brief {
 		display: flex;
 		flex-wrap: wrap;
@@ -840,13 +847,7 @@
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
 	}
-	.registration-filter span {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-	}
+
 	.registration-filter select {
 		min-height: 44px;
 	}
@@ -991,7 +992,8 @@
 			padding: 0;
 		}
 		.participant-line {
-			display: flex;
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) auto auto;
 			align-items: center;
 			gap: 4px;
 			padding: 8px 0;
@@ -1001,7 +1003,6 @@
 			align-items: center;
 			justify-content: space-between;
 			gap: 4px;
-			flex: 1;
 			min-width: 0;
 			min-height: 44px;
 			border: 0;

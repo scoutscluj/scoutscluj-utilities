@@ -1,10 +1,7 @@
 <script lang="ts">
 	import type { CurrentUser } from '$lib/auth/types';
 	import { resolve } from '$app/paths';
-	import {
-		activitySettingsSections,
-		activitySettingsHref
-	} from '$lib/activities/activity-settings';
+
 	import type { SidebarActivity } from '$lib/activities/sidebar-activity';
 	import {
 		activitiesGroupKey,
@@ -123,32 +120,16 @@
 							{/if}
 							{#if canManageActivity(activity, user) || canViewActivityAudit(activity, user)}
 								<div class="utility-items">
-									<span class="utility-label">Util</span>
 									{#if canManageActivity(activity, user)}
 										<a
 											class="utility-link"
 											href={settingsHref(activity.id)}
 											class:active={isPathActive(settingsHref(activity.id), pathname)}
 											onclick={closeMobile}
-											aria-current={isPathActive(settingsHref(activity.id), pathname)
-												? 'page'
-												: undefined}
+											aria-current={isActiveExact(settingsHref(activity.id)) ? 'page' : undefined}
 										>
 											Setări
 										</a>
-										{#if isPathActive(settingsHref(activity.id), pathname)}<div
-												class="settings-submenu"
-											>
-												{#each activitySettingsSections as section (section.key)}
-													{@const sectionHref = activitySettingsHref(activity.id, section.key)}
-													<a
-														href={sectionHref}
-														class:active={pathname === sectionHref}
-														aria-current={pathname === sectionHref ? 'page' : undefined}
-														onclick={closeMobile}>{section.label}</a
-													>
-												{/each}
-											</div>{/if}
 									{/if}
 									{#if canViewActivityAudit(activity, user)}
 										<a
@@ -193,13 +174,6 @@
 	.activity-heading .group-button {
 		padding: 0;
 		justify-content: center;
-	}
-	.settings-submenu {
-		display: grid;
-		gap: 4px;
-		padding-left: 12px;
-		border-left: 1px solid var(--sc-border);
-		margin-left: 8px;
 	}
 	.menu-group,
 	.group-items,
@@ -303,14 +277,6 @@
 		padding-top: 5px;
 	}
 
-	.utility-label {
-		padding: 0 10px;
-		color: var(--sc-muted);
-		font-size: 0.75rem;
-		font-weight: 600;
-		text-transform: uppercase;
-	}
-
 	.department-items a {
 		min-height: 30px;
 		padding: 0 10px;
@@ -333,10 +299,6 @@
 	@media (max-width: 899px) {
 		.group-button,
 		.activity-link,
-		.department-items a,
-		.settings-submenu a {
-			min-height: 44px;
-		}
 		.activity-heading {
 			grid-template-columns: minmax(0, 1fr) 44px;
 		}

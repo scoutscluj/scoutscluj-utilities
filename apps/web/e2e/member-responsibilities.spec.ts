@@ -257,7 +257,8 @@ test('hides subgroup selection for a common collective and clears an earlier sub
 test('individual profile keeps unit choices local and hides empty subgroup selectors', async ({
 	page
 }) => {
-	await page.goto('/units/11111111-1111-4111-8111-111111111111');
+	await page.goto('/units/11111111-1111-4111-8111-111111111111?sectiune=member-responsibilities');
+	await page.getByText('Acțiuni administrative', { exact: true }).click();
 	const transfer = page.locator('form').filter({ has: page.locator('input[value="transfer"]') });
 	await expect(
 		transfer
@@ -315,6 +316,7 @@ test('adult leader placement comes from responsibilities and has no school grade
 	await row.getByRole('button', { name: 'Acțiuni pentru Lider adult test', exact: true }).click();
 	await expect(page.getByRole('menuitem', { name: 'Schimbă clasa', exact: true })).toHaveCount(0);
 	await page.goto('/units/11111111-1111-4111-8111-111111111111');
+	await page.getByRole('button', { name: 'Editează fișa' }).click();
 	await expect(page.getByLabel('Clasa', { exact: true })).toHaveCount(0);
 });
 
@@ -457,7 +459,14 @@ test('profile sections keep medical fields in the saved form and provide direct 
 	await request.post('http://127.0.0.1:3020/test/configure', { data: { designMode: true } });
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/units/22222222-2222-4222-8222-222222222222');
+	await page.getByRole('button', { name: 'Editează fișa' }).click();
 	await expect(page.getByLabel('Prenume', { exact: true })).toBeVisible();
+	await page.getByRole('button', { name: 'Despre progresia anuală' }).click();
+	await expect(page.getByRole('dialog', { name: 'Despre progresia anuală' })).toContainText(
+		'clasa membrului trebuie să rămână neschimbată'
+	);
+	await page.keyboard.press('Escape');
+
 	await expect(page.getByLabel('Alergii', { exact: true })).toBeHidden();
 	const profileForm = page
 		.locator('form')
@@ -467,15 +476,30 @@ test('profile sections keep medical fields in the saved form and provide direct 
 			new FormData(form as HTMLFormElement).get('profile.allergies')
 		)
 	).toBe('Alune');
-	await page.getByText('Sănătate și alte nevoi', { exact: true }).click();
-	await expect(page.getByLabel('Alergii', { exact: true })).toBeVisible();
-	await expect(page.getByLabel('Alergii', { exact: true })).toHaveValue('Alune');
+	await profileForm.getByText('Sănătate și alte nevoi', { exact: true }).click();
+	await expect(profileForm.getByLabel('Alergii', { exact: true })).toBeVisible();
+	await expect(profileForm.getByLabel('Alergii', { exact: true })).toHaveValue('Alune');
+	await profileForm.getByLabel('Alergii', { exact: true }).fill('Text nesalvat');
 	await page
-		.getByRole('navigation', { name: 'Secțiunile fișei' })
-		.getByRole('link', { name: 'Cotizații', exact: true })
+		.getByRole('tablist', { name: 'Secțiunile fișei' })
+		.getByRole('tab', { name: 'Cotizații', exact: true })
 		.click();
 	await expect(
 		page.getByRole('heading', { name: 'Cotizații și adeziune', exact: true })
 	).toBeInViewport();
+	await expect(page).toHaveURL(/sectiune=member-fees/);
+	await expect(page.getByRole('tab', { name: 'Cotizații' })).toHaveAttribute(
+		'aria-selected',
+		'true'
+	);
+	await page.getByRole('tab', { name: 'Date' }).click();
+	await expect(profileForm.getByLabel('Alergii', { exact: true })).toHaveValue('Text nesalvat');
+	await page.goBack();
+	await expect(page.getByRole('tab', { name: 'Cotizații' })).toHaveAttribute(
+		'aria-selected',
+		'true'
+	);
+	await page.reload();
+	await expect(page.getByRole('heading', { name: 'Cotizații și adeziune' })).toBeVisible();
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

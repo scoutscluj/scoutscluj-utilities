@@ -73,7 +73,8 @@
 			>{/if}
 	</div>
 	{#if publication.public || !ended}<ActionMenu
-			label="Acțiuni de publicare"
+			label="Acțiuni activitate"
+			visibleLabel="Acțiuni activitate"
 			items={[
 				...(publication.public
 					? [

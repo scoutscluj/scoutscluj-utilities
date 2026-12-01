@@ -50,7 +50,6 @@
 <section class="activities-page">
 	<header class="page-heading">
 		<div>
-			<h1>Activități</h1>
 			<span class="result-count">{data.activities.length} în centrul local</span>
 		</div>
 		<a class="new-activity" href={resolve('/activities/new')}
@@ -144,14 +143,9 @@
 		gap: 8px 12px;
 		min-width: 0;
 	}
-	h1,
 	h2,
 	p {
 		margin: 0;
-	}
-	h1 {
-		font-size: clamp(26px, 3vw, 32px);
-		letter-spacing: -0.025em;
 	}
 	.result-count {
 		font-size: 13px;

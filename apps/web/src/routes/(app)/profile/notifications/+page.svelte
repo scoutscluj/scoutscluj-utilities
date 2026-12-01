@@ -208,9 +208,6 @@
 <svelte:head><title>Notificări | Scouts Cluj Utilities</title></svelte:head>
 
 <a class="back-link" href={resolve('/profile')}>← Înapoi la profil</a>
-<header>
-	<h1>Setări notificări</h1>
-</header>
 <article class="settings-card">
 	<h2>Notificări push</h2>
 	<dl class="notification-status">
@@ -312,15 +309,6 @@
 	.back-link {
 		color: var(--sc-muted);
 		text-decoration: none;
-	}
-	header {
-		margin: 20px 0 24px;
-	}
-	h1 {
-		margin: 0;
-		font-size: 28px;
-		font-weight: 600;
-		letter-spacing: -0.02em;
 	}
 	.settings-card {
 		max-width: 720px;

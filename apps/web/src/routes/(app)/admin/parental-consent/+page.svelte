@@ -4,7 +4,6 @@
 
 <svelte:head><title>Acorduri parentale | Scouts Cluj</title></svelte:head>
 <section class="page">
-	<h1>Acorduri parentale</h1>
 	<div class="notice">
 		<strong>Editor de șabloane · suspendat temporar</strong>
 		<p>
@@ -33,7 +32,6 @@
 		gap: 18px;
 		padding: 24px;
 	}
-	h1,
 	h2,
 	p {
 		margin: 0;

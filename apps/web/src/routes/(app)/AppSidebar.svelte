@@ -1,4 +1,5 @@
 <script lang="ts">
+	import OncrLogo from '$lib/components/ui/OncrLogo.svelte';
 	import { menuItems } from '$lib/auth/menu';
 	import type { CurrentUser, MenuItem } from '$lib/auth/types';
 	import ActivityMenuGroup from './ActivityMenuGroup.svelte';
@@ -171,13 +172,9 @@
 			{/if}
 		{/each}
 	</nav>
-	<img
-		class="oncr-logo"
-		src="/branding/oncr.png"
-		alt="Organizația Națională Cercetașii României"
-		width="190"
-		height="61"
-	/>
+	<div class="sidebar-logo">
+		<OncrLogo />
+	</div>
 </aside>
 
 <style>
@@ -223,11 +220,8 @@
 	.brand span {
 		margin: 0;
 	}
-	.oncr-logo {
+	.sidebar-logo {
 		flex-shrink: 0;
-		width: 190px;
-		height: auto;
-		object-fit: contain;
 		align-self: center;
 		margin-top: auto;
 		padding-top: 12px;

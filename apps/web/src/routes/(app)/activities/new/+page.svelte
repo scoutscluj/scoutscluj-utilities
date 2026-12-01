@@ -74,7 +74,6 @@
 <svelte:head><title>Activitate nouă | Scouts Cluj</title></svelte:head>
 <main>
 	<a href={resolve('/activities')}>← Activități</a>
-	<h1>Pregătește o activitate nouă</h1>
 	<div class="progress">
 		<p class="mobile-progress" role="status">
 			Pasul {step + 1} din {steps.length} · <strong>{steps[step]}</strong>
@@ -221,7 +220,6 @@
 		display: grid;
 		gap: 20px;
 	}
-	h1,
 	h2,
 	p {
 		margin: 0;

@@ -1,18 +1,16 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import { routeTitle } from '../../app-shell';
 	let { children } = $props();
 </script>
 
 <div class="finance-admin">
 	<nav class="breadcrumb" aria-label="Navigare ierarhică">
 		<a href={resolve('/admin')}>Admin</a><span aria-hidden="true">/</span>
-		<a href={resolve('/admin/finance')}>Financiar</a>
-		{#if page.url.pathname !== resolve('/admin/finance')}
-			<span aria-hidden="true">/</span><span aria-current="page"
-				>{routeTitle(page.url.pathname)}</span
-			>
+		{#if page.url.pathname === resolve('/admin/finance')}
+			<span aria-current="page">Financiar</span>
+		{:else}
+			<a href={resolve('/admin/finance')}>Financiar</a>
 		{/if}
 	</nav>
 	{@render children()}
@@ -31,7 +29,7 @@
 		align-items: center;
 		color: var(--sc-muted);
 		font-size: 0.86rem;
-		margin-bottom: 16px;
+		margin-bottom: 6px;
 	}
 	.breadcrumb a {
 		text-decoration: none;

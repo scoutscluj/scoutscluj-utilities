@@ -10,10 +10,6 @@
 </svelte:head>
 
 <section class="admin-page">
-	<p class="eyebrow">Admin</p>
-	<h1>Administrare</h1>
-	<p>Alege zona pe care vrei să o configurezi.</p>
-
 	{#if hasRole(data.user, 'admin') || hasRole(data.user, 'finance_manager')}
 		<div class="admin-section">
 			<h2>Financiar</h2>
@@ -32,25 +28,6 @@
 		border-radius: 8px;
 		background: var(--sc-surface);
 		padding: 22px;
-	}
-
-	.eyebrow {
-		margin: 0;
-		color: var(--sc-muted);
-		font-size: 0.78rem;
-		font-weight: 600;
-		letter-spacing: 0;
-		text-transform: uppercase;
-	}
-
-	h1 {
-		margin: 8px 0 0;
-		font-size: 2rem;
-	}
-
-	p:not(.eyebrow) {
-		margin: 10px 0 0;
-		color: var(--sc-muted);
 	}
 
 	.admin-section {

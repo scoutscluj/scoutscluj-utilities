@@ -322,7 +322,6 @@
 			visibleLabel={paymentsView ? 'Acțiuni plăți' : 'Acțiuni înscrieri'}
 			items={workspaceActions()}
 		/>
-		<p class="activity-context">{data.activity.title}</p>
 	</header>
 	{#if overview.capabilities.finance}<button
 			class="financial-brief"
@@ -786,9 +785,6 @@
 		column-gap: 8px;
 		min-height: 44px;
 	}
-	.activity-context {
-		display: none;
-	}
 
 	button.financial-brief {
 		display: flex;
@@ -950,15 +946,6 @@
 	@media (max-width: 760px) {
 		.workspace {
 			gap: 4px;
-		}
-		.activity-context {
-			grid-column: 1 / -1;
-			display: block;
-			margin: 0;
-			color: var(--sc-muted);
-			font-size: 0.8125rem;
-			line-height: 1.2;
-			overflow-wrap: anywhere;
 		}
 	}
 

@@ -156,31 +156,8 @@ const formatDate = (value?: string) =>
 		? new Intl.DateTimeFormat('ro-RO', { dateStyle: 'medium' }).format(new Date(value))
 		: undefined;
 
-const kitchenSectionLabel = (pathname: string) => {
-	if (pathname.includes('/kitchen/meals')) return 'Mese';
-	if (pathname.includes('/kitchen/ingredients')) return 'Ingrediente';
-	if (pathname.includes('/kitchen/recipes')) return 'Rețete';
-	if (pathname.includes('/kitchen/procurement')) return 'Aprovizionare';
-	if (pathname.includes('/kitchen/reports')) return 'Rapoarte';
-	return 'Bucătărie';
-};
-
-export const activitySubtitle = (activity: SidebarActivity, pathname: string) => {
-	const section = pathname.includes('/finance')
-		? 'Financiar'
-		: pathname.includes('/kitchen')
-			? kitchenSectionLabel(pathname)
-			: pathname.includes('/parental-consent')
-				? 'Acord parental'
-				: pathname.includes('/audit')
-					? 'Audit'
-					: pathname.includes('/settings')
-						? 'Setări'
-						: pathname.includes('/registrations') || pathname.includes('/check-in')
-							? 'Înscrieri'
-							: 'Prezentare';
+export const activitySubtitle = (activity: SidebarActivity) => {
 	const details = [
-		section,
 		activityTypeLabels[activity.type],
 		activityStatusLabels[activity.status],
 		formatDate(activity.startDate),
@@ -225,3 +202,37 @@ export const routeTitle = (pathname: string) => {
 	if (pathname.startsWith('/user/feedback')) return 'Feedback';
 	return 'Resurse';
 };
+
+const pageHeadings: Readonly<Record<string, string>> = {
+	'/': 'Acasă',
+	'/activities': 'Activități',
+	'/activities/new': 'Pregătește o activitate nouă',
+	'/admin': 'Administrare',
+	'/admin/adult-documents': 'Documente adulți',
+	'/admin/finance': 'Administrare financiară',
+	'/admin/finance/guide': 'Ghid financiar',
+	'/admin/finance/membership': 'Membri și cotizații',
+	'/admin/finance/membership-settings': 'Configurare cotizații',
+	'/admin/finance/payment-processor': 'Procesatori de plăți',
+	'/admin/finance/payments': 'Plăți în curs',
+	'/admin/finance/receipts': 'Încasări și alocări',
+	'/admin/finance/transfers': 'Transferuri naționale',
+	'/admin/notifications': 'Notificări',
+	'/admin/parental-consent': 'Acorduri parentale',
+	'/admin/users': 'Utilizatori',
+	'/finance': 'Panou financiar',
+	'/finance/documents': 'Documente financiare',
+	'/info/calendar': 'Calendarul evenimentelor',
+	'/info/statut': 'Statut ONCR 2025',
+	'/profile/notifications': 'Setări notificări',
+	'/programe/regulamente': 'Regulament ONCR 2025',
+	'/sediu/inventar': 'Inventar sediu',
+	'/sediu/orar': 'Programul sediului',
+	'/sediu/regulament': 'Regulament Sediu',
+	'/units': 'Membri și unități',
+	'/user/docs': 'Documentație aplicație',
+	'/user/feedback': 'Feedback'
+};
+
+export const pageHeading = (pathname: string): string | undefined =>
+	pageHeadings[pathname.replace(/\/$/, '') || '/'];

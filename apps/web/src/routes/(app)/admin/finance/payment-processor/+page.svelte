@@ -20,7 +20,6 @@
 
 <div class="page-heading">
 	<p class="eyebrow">Admin · Financiar</p>
-	<h1>Procesatori de plăți</h1>
 	<p>Alege procesatorul folosit pentru plățile noi și gestionează datele de conectare.</p>
 	<a href={resolve('/admin/finance')}>← Înapoi la administrarea financiară</a>
 </div>
@@ -230,7 +229,6 @@
 		margin-bottom: 24px;
 	}
 
-	.page-heading h1,
 	section h2,
 	section h3 {
 		margin: 6px 0;
@@ -394,11 +392,6 @@
 		}
 	}
 
-	.page-heading h1 {
-		font-size: clamp(24px, 3vw, 28px);
-		line-height: 1.25;
-		overflow-wrap: anywhere;
-	}
 	.provider-card,
 	.provider-option,
 	.provider-option span {

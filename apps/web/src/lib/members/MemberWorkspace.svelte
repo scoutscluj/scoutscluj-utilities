@@ -377,7 +377,6 @@
 <div class="workspace">
 	<header>
 		<div class="heading-summary">
-			<h1>Membri și unități</h1>
 			<div class="registry-summary" aria-label="Rezumat membri">
 				<span
 					><strong>{data.registry.members.filter((m) => m.status === 'active').length}</strong> membri
@@ -1146,10 +1145,6 @@
 		justify-content: space-between;
 		gap: 16px;
 	}
-	h1 {
-		font-size: 26px;
-		margin: 0;
-	}
 	.workspace-actions {
 		display: flex;
 		flex-wrap: wrap;
@@ -1274,9 +1269,6 @@
 		gap: 8px;
 	}
 	@media (max-width: 640px) {
-		h1 {
-			font-size: 24px;
-		}
 		section {
 			padding: 12px;
 		}
@@ -1294,11 +1286,6 @@
 			display: grid;
 			gap: 4px;
 			min-width: 0;
-		}
-		h1 {
-			font-size: 22px;
-			line-height: 28px;
-			letter-spacing: -0.02em;
 		}
 		.registry-summary {
 			gap: 12px;
@@ -1431,9 +1418,6 @@
 		}
 	}
 	@media (max-width: 360px) {
-		h1 {
-			font-size: 20px;
-		}
 		.registry-summary {
 			gap: 8px;
 			font-size: 11px;

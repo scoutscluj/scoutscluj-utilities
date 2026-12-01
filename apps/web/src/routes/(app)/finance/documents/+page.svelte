@@ -16,22 +16,20 @@
 </svelte:head>
 
 <section class="finance-documents">
-	<div class="page-heading">
-		<div>
-			<h1>Documente financiare</h1>
-		</div>
-		<div class="page-actions">
-			{#if data.isFinanceManager && data.settings}
-				<button class="secondary-button" type="button" onclick={() => (settingsDialogOpen = true)}>
-					<Settings size={16} strokeWidth={2.4} aria-hidden="true" />
-					Keez
-				</button>
-			{/if}
-			<button class="add-document-button" type="button" onclick={() => (uploadDialogOpen = true)}>
-				<Upload size={16} strokeWidth={2.4} aria-hidden="true" />
-				Adaugă document
+	<div class="page-actions">
+		{#if data.isFinanceManager}
+			<a class="secondary-button" href={resolve('/finance')}>Panou financiar</a>
+		{/if}
+		{#if data.isFinanceManager && data.settings}
+			<button class="secondary-button" type="button" onclick={() => (settingsDialogOpen = true)}>
+				<Settings size={16} strokeWidth={2.4} aria-hidden="true" />
+				Keez
 			</button>
-		</div>
+		{/if}
+		<button class="add-document-button" type="button" onclick={() => (uploadDialogOpen = true)}>
+			<Upload size={16} strokeWidth={2.4} aria-hidden="true" />
+			Adaugă document
+		</button>
 	</div>
 
 	{#if form?.message}
@@ -87,14 +85,7 @@
 	{/if}
 
 	<section class="documents-section">
-		<div class="section-heading">
-			<div>
-				<h2>{data.isFinanceManager ? 'Toate documentele' : 'Documentele mele'}</h2>
-			</div>
-			{#if data.isFinanceManager}
-				<a href={resolve('/finance')}>Panou financiar</a>
-			{/if}
-		</div>
+		<h2 class="sc-sr-only">{data.isFinanceManager ? 'Toate documentele' : 'Documentele mele'}</h2>
 
 		{#if data.documents.length}
 			<div class="document-list">
@@ -123,29 +114,10 @@
 		gap: 10px;
 	}
 
-	.page-heading,
-	.section-heading {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 16px;
-	}
-
-	h1,
 	h2,
 	h3,
 	p {
 		margin: 0;
-	}
-
-	h1 {
-		margin-top: 6px;
-		font-size: clamp(1.75rem, 2rem, 2.25rem);
-	}
-
-	h2 {
-		margin-top: 4px;
-		font-size: 1.35rem;
 	}
 
 	.empty-state p {
@@ -168,8 +140,7 @@
 	}
 
 	.add-document-button,
-	.secondary-button,
-	.section-heading a {
+	.secondary-button {
 		min-height: 44px;
 		display: inline-flex;
 		align-items: center;
@@ -211,13 +182,6 @@
 
 	.secondary-button:hover {
 		background: var(--sc-canvas);
-	}
-
-	.section-heading a {
-		border: 1px solid var(--sc-border-strong);
-		background: var(--sc-surface);
-		padding: 0 12px;
-		color: var(--sc-ink);
 	}
 
 	.empty-state {
@@ -320,23 +284,12 @@
 		outline-offset: 2px;
 	}
 
-	@media (max-width: 620px) {
-		.page-heading,
-		.section-heading {
-			display: grid;
-			align-items: start;
-			justify-content: stretch;
-		}
-
-		.add-document-button,
-		.secondary-button,
-		.section-heading a {
-			width: 100%;
-		}
-
+	@media (max-width: 760px) {
 		.page-actions {
-			display: grid;
-			justify-content: stretch;
+			justify-content: flex-start;
+		}
+		.page-actions :is(a, button) {
+			font-size: 0.875rem;
 		}
 	}
 </style>

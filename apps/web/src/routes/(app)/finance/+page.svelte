@@ -25,11 +25,6 @@
 
 <section class="finance-dashboard">
 	<div class="page-heading">
-		<div>
-			<p class="eyebrow">Financiar</p>
-			<h1>Panou financiar</h1>
-			<p>Privire rapidă peste documentele care trebuie gestionate.</p>
-		</div>
 		<a href={resolve('/finance/documents')}>Documente financiare</a>
 	</div>
 
@@ -74,24 +69,9 @@
 		gap: 16px;
 	}
 
-	.eyebrow,
-	h1,
 	h2,
 	p {
 		margin: 0;
-	}
-
-	.eyebrow {
-		color: var(--sc-muted);
-		font-size: 0.78rem;
-		font-weight: 600;
-		letter-spacing: 0;
-		text-transform: uppercase;
-	}
-
-	h1 {
-		margin-top: 6px;
-		font-size: 2rem;
 	}
 
 	h2 {
@@ -99,7 +79,6 @@
 		font-size: 1.2rem;
 	}
 
-	.page-heading p:not(.eyebrow),
 	.settings-band p,
 	.stat-card span {
 		color: var(--sc-muted);

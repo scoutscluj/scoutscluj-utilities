@@ -1,4 +1,5 @@
 <script lang="ts">
+	import OncrLogo from '$lib/components/ui/OncrLogo.svelte';
 	import { resolve } from '$app/paths';
 	import { organization } from './organization';
 </script>
@@ -7,13 +8,7 @@
 	<div class="identity">
 		<div class="organization-logos">
 			<img src="/branding/scouts-cluj.png" alt="Centrul Local Scouts Cluj" width="48" height="51" />
-			<img
-				class="oncr-logo"
-				src="/branding/oncr.png"
-				alt="Organizația Națională Cercetașii României"
-				width="180"
-				height="58"
-			/>
+			<OncrLogo />
 		</div>
 		<strong>{organization.legalName}</strong>
 		<span
@@ -77,6 +72,7 @@
 		color: var(--sc-ink);
 	}
 	.organization-logos {
+		--oncr-logo-width: 180px;
 		display: flex;
 		align-items: center;
 		gap: 18px;
@@ -85,9 +81,6 @@
 	.organization-logos img {
 		object-fit: contain;
 		max-width: 100%;
-	}
-	.oncr-logo {
-		min-width: 0;
 	}
 	nav {
 		grid-template-columns: repeat(2, minmax(0, 1fr));

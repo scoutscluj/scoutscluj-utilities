@@ -400,11 +400,16 @@ test('keeps the member header compact and shows Orgo updates in the context menu
 	await expect(
 		page.getByRole('button', { name: 'Actualizează din Orgo', exact: true })
 	).toHaveCount(0);
-	const heading = await page
-		.getByRole('heading', { name: 'Membri și unități', exact: true })
-		.boundingBox();
-	const summary = await page.getByLabel('Rezumat membri').boundingBox();
-	expect(Math.abs(heading!.y - summary!.y)).toBeLessThan(24);
+	const topbar = page.locator('.topbar');
+	await expect(
+		topbar.getByRole('heading', { name: 'Membri și unități', exact: true })
+	).toBeVisible();
+	await expect(page.locator('main').getByRole('heading', { level: 1 })).toHaveCount(0);
+	const barBounds = (await topbar.boundingBox())!;
+	const summary = (await page.getByLabel('Rezumat membri').boundingBox())!;
+	const summaryGap = summary.y - (barBounds.y + barBounds.height);
+	expect(summaryGap).toBeGreaterThanOrEqual(0);
+	expect(summaryGap).toBeLessThan(32);
 	await page.screenshot({ path: '../../tmp/member-header-desktop.png', fullPage: true });
 	await page.getByRole('button', { name: 'Mai multe acțiuni pentru registru' }).click();
 	await expect(

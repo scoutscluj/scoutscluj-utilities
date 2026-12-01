@@ -1,29 +1,21 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import type { CurrentUser } from '$lib/auth/types';
-	import ProfileMenu from './ProfileMenu.svelte';
-	import OrgoBackgroundSync from '$lib/members/OrgoBackgroundSync.svelte';
+	import type { Snippet } from 'svelte';
 	import type { SidebarActivity } from '$lib/activities/sidebar-activity';
-	import { activitySubtitle, routeTitle } from './app-shell';
+	import { activitySubtitle } from './app-shell';
 
 	type Props = {
-		user: CurrentUser;
 		currentActivity?: SidebarActivity;
-		pathname: string;
+		tools?: Snippet;
 		mobileOpen: boolean;
 		openMobile: () => void;
 	};
 
-	let { user, currentActivity, pathname, mobileOpen, openMobile }: Props = $props();
-	let syncOpen = $state(false);
-
-	const topbarTitle = $derived(currentActivity?.title ?? routeTitle(pathname));
-	const topbarSubtitle = $derived(
-		currentActivity ? activitySubtitle(currentActivity, pathname) : undefined
-	);
+	let { currentActivity, tools, mobileOpen, openMobile }: Props = $props();
+	const subtitle = $derived(currentActivity ? activitySubtitle(currentActivity) : undefined);
 </script>
 
-<header class="topbar">
+<header class="topbar" class:activity-bar={currentActivity}>
 	<button
 		type="button"
 		class="menu-button"
@@ -46,21 +38,13 @@
 		>
 			<span aria-hidden="true">←</span>
 		</a>
+		<div class="topbar-title">
+			<p>{currentActivity.title}</p>
+			{#if subtitle}<span>{subtitle}</span>{/if}
+		</div>
 	{/if}
 
-	<div class="topbar-title">
-		<p>{topbarTitle}</p>
-		{#if topbarSubtitle}
-			<span>{topbarSubtitle}</span>
-		{/if}
-	</div>
-
-	<div class="topbar-tools">
-		<OrgoBackgroundSync bind:open={syncOpen} /><ProfileMenu
-			{user}
-			onOrgoSync={() => (syncOpen = true)}
-		/>
-	</div>
+	{#if tools}<div class="topbar-tools">{@render tools()}</div>{/if}
 </header>
 
 <style>
@@ -68,7 +52,7 @@
 		position: sticky;
 		top: 0;
 		z-index: 5;
-		min-height: 64px;
+		min-height: 52px;
 		display: flex;
 		align-items: center;
 		gap: 16px;
@@ -132,7 +116,6 @@
 	}
 	@media (max-width: 760px) {
 		.topbar {
-			min-height: 64px;
 			gap: 6px;
 			padding: 0 10px;
 		}
@@ -169,7 +152,7 @@
 		font-weight: 400;
 	}
 
-	@media (max-width: 360px) {
+	@media (max-width: 760px) {
 		.topbar-title span {
 			display: none;
 		}
@@ -184,6 +167,7 @@
 		}
 	}
 	@media (min-width: 900px) {
+		.topbar:not(.activity-bar),
 		.menu-button {
 			display: none;
 		}

@@ -55,7 +55,7 @@ async function capture(page: Page, name: string) {
 	const heading = page.getByRole('heading', { level: 1 });
 	await expect(heading).toBeVisible();
 	const bounds = (await heading.boundingBox())!;
-	const topbar = page.locator('header.topbar, header.public-topbar').first();
+	const topbar = page.locator('header.topbar:visible, header.public-topbar:visible').first();
 	if (await topbar.count()) {
 		const bar = (await topbar.boundingBox())!;
 		expect(bounds.y, `${name}: initial heading clears the header`).toBeGreaterThanOrEqual(
@@ -114,11 +114,15 @@ for (const width of [320, 390, 768, 1280])
 					await lookupInput.focus();
 					await expect(lookupInput).toBeFocused();
 					const inputBounds = (await lookupInput.boundingBox())!;
-					const barBounds = (await page.locator('header.topbar').boundingBox())!;
-					expect(
-						inputBounds.y,
-						'focused member lookup stays below the authenticated topbar'
-					).toBeGreaterThanOrEqual(barBounds.y + barBounds.height - 1);
+					const barBounds = await page.locator('header.topbar').boundingBox();
+					if (barBounds) {
+						expect(
+							inputBounds.y,
+							'focused member lookup stays below the authenticated topbar'
+						).toBeGreaterThanOrEqual(barBounds.y + barBounds.height - 1);
+					} else {
+						await expect(page.getByRole('group', { name: 'Cont și sincronizare' })).toBeVisible();
+					}
 					await page.screenshot({
 						path: `../../tmp/design-review/self-service-focused-lookup-${width}-${theme}.png`
 					});

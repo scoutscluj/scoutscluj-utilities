@@ -1,4 +1,6 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
+	import OncrLogo from '$lib/components/ui/OncrLogo.svelte';
 	import { menuItems } from '$lib/auth/menu';
 	import type { CurrentUser, MenuItem } from '$lib/auth/types';
 	import ActivityMenuGroup from './ActivityMenuGroup.svelte';
@@ -18,10 +20,12 @@
 		pathname: string;
 		mobileOpen: boolean;
 		desktop: boolean;
+		tools?: Snippet;
 		closeMobile: () => void;
 	};
 
-	let { user, sidebarActivities, pathname, mobileOpen, desktop, closeMobile }: Props = $props();
+	let { user, sidebarActivities, pathname, mobileOpen, desktop, tools, closeMobile }: Props =
+		$props();
 	let openGroups = $state<Record<string, boolean | undefined>>({});
 
 	const visibleItems = $derived(
@@ -171,13 +175,12 @@
 			{/if}
 		{/each}
 	</nav>
-	<img
-		class="oncr-logo"
-		src="/branding/oncr.png"
-		alt="Organizația Națională Cercetașii României"
-		width="190"
-		height="61"
-	/>
+	<div class="sidebar-footer">
+		{#if desktop}<div class="sidebar-tools" role="group" aria-label="Cont și sincronizare">
+				{@render tools?.()}
+			</div>{/if}
+		<OncrLogo />
+	</div>
 </aside>
 
 <style>
@@ -223,14 +226,21 @@
 	.brand span {
 		margin: 0;
 	}
-	.oncr-logo {
+	.sidebar-footer {
+		display: grid;
+		justify-items: center;
 		flex-shrink: 0;
-		width: 190px;
-		height: auto;
-		object-fit: contain;
-		align-self: center;
-		margin-top: auto;
-		padding-top: 12px;
+		gap: 10px;
+	}
+	.sidebar-tools {
+		min-height: 51px;
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 4px;
+		width: 100%;
+		border-top: 1px solid var(--sc-border);
+		padding-top: 6px;
 	}
 
 	.brand p {

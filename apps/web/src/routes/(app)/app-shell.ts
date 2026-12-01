@@ -156,31 +156,8 @@ const formatDate = (value?: string) =>
 		? new Intl.DateTimeFormat('ro-RO', { dateStyle: 'medium' }).format(new Date(value))
 		: undefined;
 
-const kitchenSectionLabel = (pathname: string) => {
-	if (pathname.includes('/kitchen/meals')) return 'Mese';
-	if (pathname.includes('/kitchen/ingredients')) return 'Ingrediente';
-	if (pathname.includes('/kitchen/recipes')) return 'Rețete';
-	if (pathname.includes('/kitchen/procurement')) return 'Aprovizionare';
-	if (pathname.includes('/kitchen/reports')) return 'Rapoarte';
-	return 'Bucătărie';
-};
-
-export const activitySubtitle = (activity: SidebarActivity, pathname: string) => {
-	const section = pathname.includes('/finance')
-		? 'Financiar'
-		: pathname.includes('/kitchen')
-			? kitchenSectionLabel(pathname)
-			: pathname.includes('/parental-consent')
-				? 'Acord parental'
-				: pathname.includes('/audit')
-					? 'Audit'
-					: pathname.includes('/settings')
-						? 'Setări'
-						: pathname.includes('/registrations') || pathname.includes('/check-in')
-							? 'Înscrieri'
-							: 'Prezentare';
+export const activitySubtitle = (activity: SidebarActivity) => {
 	const details = [
-		section,
 		activityTypeLabels[activity.type],
 		activityStatusLabels[activity.status],
 		formatDate(activity.startDate),
@@ -188,40 +165,4 @@ export const activitySubtitle = (activity: SidebarActivity, pathname: string) =>
 	].filter(Boolean);
 
 	return details.join(' · ');
-};
-
-export const routeTitle = (pathname: string) => {
-	if (pathname === '/') return 'Acasă';
-	if (pathname.startsWith('/cotizatie')) return 'Cotizație';
-	if (pathname === '/activities/new') return 'Activitate nouă';
-	if (pathname === '/activities') return 'Activități';
-	if (pathname.startsWith('/finance/documents')) return 'Documente financiare';
-	if (pathname === '/finance') return 'Panou financiar';
-	if (pathname.startsWith('/audit')) return 'Audit';
-	if (pathname.startsWith('/admin/notifications')) return 'Notificări';
-	if (pathname.startsWith('/admin/parental-consent')) return 'Acorduri parentale';
-	if (pathname.startsWith('/admin/members')) return 'Membri și unități';
-	if (pathname.startsWith('/admin/adult-documents')) return 'Documente adulți';
-	if (pathname.startsWith('/admin/users')) return 'Utilizatori';
-	if (pathname.startsWith('/admin/finance/payment-processor')) return 'Procesatori de plăți';
-	if (pathname.startsWith('/admin/finance/guide')) return 'Ghid financiar';
-	if (pathname.startsWith('/admin/finance/membership-settings')) return 'Configurare cotizații';
-	if (pathname.startsWith('/admin/finance/receipts')) return 'Încasări și alocări';
-	if (pathname.startsWith('/admin/finance/payments')) return 'Plăți în curs';
-	if (pathname.startsWith('/admin/finance/transfers')) return 'Transferuri naționale';
-	if (pathname.startsWith('/admin/finance/membership')) return 'Membri și cotizații';
-	if (pathname.startsWith('/admin/finance')) return 'Administrare financiară';
-	if (pathname.startsWith('/admin')) return 'Administrare';
-	if (pathname.startsWith('/profile/notifications')) return 'Setări notificări';
-	if (pathname.startsWith('/profile')) return 'Profil';
-	if (pathname.startsWith('/units')) return 'Membri și unități';
-	if (pathname.startsWith('/info/calendar')) return 'Calendar';
-	if (pathname.startsWith('/info/statut')) return 'Statut ONCR';
-	if (pathname.startsWith('/programe/regulamente')) return 'Regulament ONCR';
-	if (pathname.startsWith('/sediu/inventar')) return 'Inventar sediu';
-	if (pathname.startsWith('/sediu/regulament')) return 'Regulament sediu';
-	if (pathname.startsWith('/sediu/orar')) return 'Calendar sediu';
-	if (pathname.startsWith('/user/docs')) return 'Documentație aplicație';
-	if (pathname.startsWith('/user/feedback')) return 'Feedback';
-	return 'Resurse';
 };

@@ -156,6 +156,35 @@ for (const theme of ['light', 'dark'] as const)
 				if (route === '/profile/notifications')
 					await expect(page.getByText('Se încarcă setările…')).toHaveCount(0);
 				await captureWorkspace(page, `platform-${name}-${width}-${theme}`);
+				if (route === '/finance/documents' || route === '/sediu/inventar') {
+					const title = route === '/finance/documents' ? 'Documente financiare' : 'Inventar sediu';
+					await expect(
+						page.getByRole('heading', { level: 1, name: title, exact: true })
+					).toBeVisible();
+					await expect(page.locator('.topbar')).not.toContainText(title);
+					const account = page.getByRole('button', { name: /^Deschide meniul profilului/ });
+					await expect(account).toBeVisible();
+					if (width >= 900) {
+						await expect(page.locator('.topbar')).toBeHidden();
+						await expect(
+							page
+								.getByRole('group', { name: 'Cont și sincronizare' })
+								.getByRole('button', { name: /^Deschide meniul profilului/ })
+						).toBeVisible();
+					}
+				}
+				if (route === '/sediu/inventar') {
+					if (width < 900)
+						await page.getByRole('button', { name: 'Deschide meniul', exact: true }).click();
+					const logo = page.getByRole('img', { name: 'Organizația Națională Cercetașii României' });
+					await expect(logo).toBeVisible();
+					await expect(logo).toHaveAttribute(
+						'src',
+						theme === 'dark' ? '/branding/oncr-monocrom.svg' : '/branding/oncr.png'
+					);
+					if (width < 900) await page.keyboard.press('Escape');
+				}
+
 				if (route === '/finance/documents') {
 					const documentActions = page.getByRole('button', {
 						name: 'Acțiuni pentru Bon echipament camp.pdf'
@@ -477,6 +506,17 @@ for (const theme of ['light', 'dark'] as const)
 				expect(response?.status(), `${route}: guest surface is available`).toBeLessThan(400);
 				await expect(page).toHaveURL(new RegExp(`${route}$`));
 				await captureWorkspace(page, `platform-guest-${name}-${width}-${theme}`);
+				if (route === '/login') {
+					await expect(
+						page
+							.locator('footer')
+							.getByRole('img', { name: 'Organizația Națională Cercetașii României' })
+					).toHaveAttribute(
+						'src',
+						theme === 'dark' ? '/branding/oncr-monocrom.svg' : '/branding/oncr.png'
+					);
+				}
+
 				await expectRenderedContrast(page);
 				if (route === '/activitati') {
 					await expect(

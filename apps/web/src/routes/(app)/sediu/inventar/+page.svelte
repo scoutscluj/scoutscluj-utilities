@@ -369,24 +369,13 @@
 
 <section class="inventory-page">
 	<div class="page-heading">
-		<div>
-			<p class="eyebrow">Sediu</p>
-			<h1>Inventar</h1>
-		</div>
-		<div class="page-actions">
-			<div class="count-chip">
-				<Boxes size={16} aria-hidden="true" />
-				<span>{data.inventory.total} obiecte</span>
-			</div>
-			<div class="count-chip secondary">{data.inventory.items.length} afișate</div>
-			<div class="count-chip secondary">{totalQuantity} bucăți</div>
-			{#if data.canEdit}
-				<button class="primary-button" type="button" onclick={openCreate}>
-					<Plus size={16} aria-hidden="true" />
-					Adaugă obiect
-				</button>
-			{/if}
-		</div>
+		<h1>Inventar sediu</h1>
+		{#if data.canEdit}
+			<button class="primary-button" type="button" onclick={openCreate}>
+				<Plus size={16} aria-hidden="true" />
+				Adaugă obiect
+			</button>
+		{/if}
 	</div>
 
 	{#if form?.message}
@@ -547,7 +536,7 @@
 		<div class="table-tools">
 			<div class="results-summary">
 				<strong>{data.inventory.total} {data.inventory.total === 1 ? 'obiect' : 'obiecte'}</strong>
-				<span>în inventar</span>
+				<span>· {totalQuantity} {totalQuantity === 1 ? 'bucată' : 'bucăți'} afișate</span>
 			</div>
 			<details class="column-picker">
 				<summary
@@ -1002,7 +991,6 @@
 	.page-heading,
 	.card-title-row,
 	.modal-actions,
-	.page-actions,
 	.filter-actions,
 	.empty-actions {
 		display: flex;
@@ -1011,34 +999,19 @@
 		gap: 12px;
 	}
 
-	.page-heading {
-		align-items: flex-start;
-	}
-
-	.page-actions,
 	.filter-actions,
 	.empty-actions {
 		flex-wrap: wrap;
 		justify-content: flex-end;
 	}
 
-	.eyebrow,
 	h1,
 	h2,
 	p {
 		margin: 0;
 	}
 
-	.eyebrow {
-		color: var(--sc-muted);
-		font-size: 0.76rem;
-		font-weight: 600;
-		letter-spacing: 0;
-		text-transform: uppercase;
-	}
-
 	h1 {
-		margin-top: 5px;
 		color: var(--sc-ink);
 		font-size: clamp(28px, 2.4vw, 32px);
 	}
@@ -1434,7 +1407,6 @@
 		color: var(--sc-danger);
 	}
 
-	.count-chip,
 	.mini-chip {
 		display: inline-flex;
 		align-items: center;
@@ -1447,7 +1419,6 @@
 		font-weight: 600;
 	}
 
-	.count-chip.secondary,
 	.mini-chip {
 		background: var(--sc-inset);
 		color: var(--sc-ink);
@@ -1686,13 +1657,11 @@
 	}
 
 	@media (max-width: 760px) {
-		.page-heading,
 		.modal-actions {
 			display: grid;
 			justify-content: stretch;
 		}
 
-		.page-actions,
 		.empty-actions {
 			justify-content: flex-start;
 		}

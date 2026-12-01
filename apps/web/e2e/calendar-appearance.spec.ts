@@ -74,6 +74,14 @@ for (const theme of ['light', 'dark'] as const)
 			] as const) {
 				await page.goto(route);
 				await captureWorkspace(page, `neutral-${name}-${width}-${theme}`);
+				if (route === '/') {
+					await expect(
+						page.getByRole('heading', { level: 1, name: 'Acasă', exact: true })
+					).toBeVisible();
+					await expect(page.locator('.topbar')).not.toContainText('Acasă');
+					if (width >= 900) await expect(page.locator('.topbar')).toBeHidden();
+				}
+
 				if (route === '/' && width === 320) {
 					for (const header of await page.locator('.widget-header').all()) {
 						const title = await header.locator('.widget-title').boundingBox();
@@ -140,12 +148,15 @@ test('system appearance follows the device while retaining readable live cards',
 	await page.emulateMedia({ colorScheme: 'dark' });
 	await page.goto('/');
 	await expect(page.locator('html')).toHaveAttribute('data-app-ready', 'true');
+	const logo = page.getByRole('img', { name: 'Organizația Națională Cercetașii României' });
+	await expect(logo).toHaveAttribute('src', '/branding/oncr-monocrom.svg');
 	await expectCalendarTextContrast(page);
 	const dark = await page
 		.locator('.event-card')
 		.first()
 		.evaluate((node) => getComputedStyle(node).backgroundColor);
 	await page.emulateMedia({ colorScheme: 'light' });
+	await expect(logo).toHaveAttribute('src', '/branding/oncr.png');
 	await expectCalendarTextContrast(page);
 	await expect(page.locator('.event-card').first()).not.toHaveCSS('background-color', dark);
 });

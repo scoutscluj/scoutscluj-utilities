@@ -45,9 +45,8 @@
 
 <svelte:head><title>Documente adulți | Scouts Cluj Utilities</title></svelte:head>
 
-<section class="documents-page" aria-labelledby="adult-documents-heading">
+<section class="documents-page" aria-labelledby="page-title">
 	<header>
-		<h1 id="adult-documents-heading">Documente adulți</h1>
 		<p>Dosarele membrilor de minimum 18 ani · anul cercetășesc {yearLabel(data.workspace.year)}</p>
 	</header>
 	{#if data.workspace.unknownBirthDates}<aside class="notice">
@@ -158,12 +157,6 @@
 		min-width: 0;
 		grid-template-columns: minmax(0, 1fr);
 		gap: 20px;
-	}
-	h1 {
-		margin: 0;
-		font-size: 30px;
-		font-weight: 600;
-		letter-spacing: -0.02em;
 	}
 	header p {
 		margin: 8px 0 0;
@@ -291,9 +284,6 @@
 		clip-path: inset(50%);
 	}
 	@media (max-width: 650px) {
-		h1 {
-			font-size: 26px;
-		}
 		th,
 		td {
 			padding: 12px;

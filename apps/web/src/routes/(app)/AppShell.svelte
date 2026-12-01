@@ -3,8 +3,6 @@
 	import { page } from '$app/state';
 	import AppSidebar from './AppSidebar.svelte';
 	import AppTopbar from './AppTopbar.svelte';
-	import ProfileMenu from './ProfileMenu.svelte';
-	import OrgoBackgroundSync from '$lib/members/OrgoBackgroundSync.svelte';
 	import type { CurrentUser } from '$lib/auth/types';
 	import type { SidebarActivity } from '$lib/activities/sidebar-activity';
 
@@ -17,8 +15,6 @@
 	let { user, sidebarActivities, children }: Props = $props();
 	let mobileOpen = $state(false);
 	let desktop = $state(true);
-	let syncOpen = $state(false);
-	let mounted = $state(false);
 	onMount(() => {
 		const media = window.matchMedia('(min-width: 900px)');
 		const update = () => {
@@ -26,7 +22,6 @@
 			if (desktop) mobileOpen = false;
 		};
 		update();
-		mounted = true;
 		media.addEventListener('change', update);
 		return () => media.removeEventListener('change', update);
 	});
@@ -74,11 +69,6 @@
 	};
 </script>
 
-{#snippet accountTools()}
-	<OrgoBackgroundSync bind:open={syncOpen} />
-	<ProfileMenu {user} onOrgoSync={() => (syncOpen = true)} />
-{/snippet}
-
 <svelte:window onkeydown={menuKeyboard} />
 <div class="app-shell">
 	{#if mobileOpen}
@@ -91,14 +81,14 @@
 		pathname={page.url.pathname}
 		{mobileOpen}
 		{desktop}
-		tools={mounted && desktop ? accountTools : undefined}
 		{closeMobile}
 	/>
 
 	<div class="workspace" inert={mobileOpen && !desktop}>
 		<AppTopbar
+			{user}
 			{currentActivity}
-			tools={mounted && !desktop ? accountTools : undefined}
+			pathname={page.url.pathname}
 			{mobileOpen}
 			openMobile={() => (mobileOpen = true)}
 		/>

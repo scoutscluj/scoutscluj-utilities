@@ -368,16 +368,6 @@
 </svelte:head>
 
 <section class="inventory-page">
-	<div class="page-heading">
-		<h1>Inventar sediu</h1>
-		{#if data.canEdit}
-			<button class="primary-button" type="button" onclick={openCreate}>
-				<Plus size={16} aria-hidden="true" />
-				Adaugă obiect
-			</button>
-		{/if}
-	</div>
-
 	{#if form?.message}
 		<p class={actionForm?.intent === 'delete' ? 'error-message' : 'success-message'}>
 			{form.message}
@@ -509,10 +499,16 @@
 					</div>
 				</details>
 
-				<button class="primary-button apply-button" type="submit">
+				<button class="secondary-button apply-button" type="submit">
 					<Search size={16} aria-hidden="true" />
 					<span>Caută</span>
 				</button>
+				{#if data.canEdit}
+					<button class="primary-button" type="button" onclick={openCreate}>
+						<Plus size={16} aria-hidden="true" />
+						Adaugă obiect
+					</button>
+				{/if}
 			</div>
 		</div>
 
@@ -988,7 +984,6 @@
 		gap: 18px;
 	}
 
-	.page-heading,
 	.card-title-row,
 	.modal-actions,
 	.filter-actions,
@@ -1005,15 +1000,9 @@
 		justify-content: flex-end;
 	}
 
-	h1,
 	h2,
 	p {
 		margin: 0;
-	}
-
-	h1 {
-		color: var(--sc-ink);
-		font-size: clamp(28px, 2.4vw, 32px);
 	}
 
 	h2 {

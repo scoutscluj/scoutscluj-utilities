@@ -266,13 +266,8 @@
 
 <!-- Static files use SvelteKit's asset() helper instead of route resolve(). -->
 <!-- eslint-disable svelte/no-navigation-without-resolve -->
-<section class="pdf-viewer" aria-labelledby="pdf-viewer-title">
+<section class="pdf-viewer" aria-labelledby="page-title">
 	<header class="viewer-header">
-		<div>
-			<p class="eyebrow">Document</p>
-			<h1 id="pdf-viewer-title">{title}</h1>
-		</div>
-
 		<div class="header-actions">
 			<button
 				type="button"
@@ -426,22 +421,6 @@
 		justify-content: space-between;
 		gap: 20px;
 		padding: 18px 20px;
-	}
-
-	.eyebrow {
-		margin: 0;
-		color: var(--sc-muted);
-		font-size: 0.72rem;
-		font-weight: 600;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-	}
-
-	h1 {
-		margin: 4px 0 0;
-		color: var(--sc-ink);
-		font-size: clamp(1.2rem, 3vw, 1.55rem);
-		line-height: 1.2;
 	}
 
 	.header-actions {

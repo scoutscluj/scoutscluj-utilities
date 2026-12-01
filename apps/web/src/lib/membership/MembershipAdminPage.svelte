@@ -26,7 +26,6 @@
 <svelte:head><title>{title} · Admin financiar · Scouts Cluj</title></svelte:head>
 <div class="membership-admin">
 	<header>
-		<h1>{title}</h1>
 		<p>{description}</p>
 	</header>
 	{#if form?.message}<p class="notice" role="status">{form.message}</p>{/if}
@@ -34,12 +33,6 @@
 </div>
 
 <style>
-	h1 {
-		margin: 0 0 8px;
-		font-size: clamp(24px, 3vw, 28px);
-		line-height: 1.25;
-		overflow-wrap: anywhere;
-	}
 	header {
 		margin-bottom: 20px;
 	}

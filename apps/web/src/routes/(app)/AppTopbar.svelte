@@ -1,21 +1,28 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import type { Snippet } from 'svelte';
+	import type { CurrentUser } from '$lib/auth/types';
+	import ProfileMenu from './ProfileMenu.svelte';
+	import OrgoBackgroundSync from '$lib/members/OrgoBackgroundSync.svelte';
 	import type { SidebarActivity } from '$lib/activities/sidebar-activity';
-	import { activitySubtitle } from './app-shell';
+	import { activitySubtitle, pageHeading, routeTitle } from './app-shell';
 
 	type Props = {
+		user: CurrentUser;
 		currentActivity?: SidebarActivity;
-		tools?: Snippet;
+		pathname: string;
 		mobileOpen: boolean;
 		openMobile: () => void;
 	};
 
-	let { currentActivity, tools, mobileOpen, openMobile }: Props = $props();
-	const subtitle = $derived(currentActivity ? activitySubtitle(currentActivity) : undefined);
+	let { user, currentActivity, pathname, mobileOpen, openMobile }: Props = $props();
+	let syncOpen = $state(false);
+
+	const heading = $derived(!currentActivity ? pageHeading(pathname) : undefined);
+	const topbarTitle = $derived(currentActivity?.title ?? heading ?? routeTitle(pathname));
+	const topbarSubtitle = $derived(currentActivity ? activitySubtitle(currentActivity) : undefined);
 </script>
 
-<header class="topbar" class:activity-bar={currentActivity}>
+<header class="topbar">
 	<button
 		type="button"
 		class="menu-button"
@@ -38,13 +45,21 @@
 		>
 			<span aria-hidden="true">←</span>
 		</a>
-		<div class="topbar-title">
-			<p>{currentActivity.title}</p>
-			{#if subtitle}<span>{subtitle}</span>{/if}
-		</div>
 	{/if}
 
-	{#if tools}<div class="topbar-tools">{@render tools()}</div>{/if}
+	<div class="topbar-title">
+		{#if heading}<h1 id="page-title">{heading}</h1>{:else}<p>{topbarTitle}</p>{/if}
+		{#if topbarSubtitle}
+			<span>{topbarSubtitle}</span>
+		{/if}
+	</div>
+
+	<div class="topbar-tools">
+		<OrgoBackgroundSync bind:open={syncOpen} /><ProfileMenu
+			{user}
+			onOrgoSync={() => (syncOpen = true)}
+		/>
+	</div>
 </header>
 
 <style>
@@ -52,7 +67,7 @@
 		position: sticky;
 		top: 0;
 		z-index: 5;
-		min-height: 52px;
+		min-height: 56px;
 		display: flex;
 		align-items: center;
 		gap: 16px;
@@ -116,22 +131,16 @@
 	}
 	@media (max-width: 760px) {
 		.topbar {
+			min-height: 56px;
 			gap: 6px;
 			padding: 0 10px;
-		}
-		.topbar-title p {
-			font-size: 14px;
-		}
-		.topbar-title span {
-			font-size: 12px;
-			font-weight: 400;
 		}
 		.topbar-tools {
 			gap: 0;
 		}
 	}
 
-	.topbar-title p,
+	.topbar-title :is(p, h1),
 	.topbar-title span {
 		min-width: 0;
 		margin: 0;
@@ -140,10 +149,16 @@
 		white-space: nowrap;
 	}
 
-	.topbar-title p {
+	.topbar-title :is(p, h1) {
 		color: var(--sc-ink);
 		font-size: clamp(14px, 1.2vw, 16px);
 		font-weight: 600;
+	}
+
+	.topbar-title h1 {
+		font-size: clamp(16px, 1.5vw, 21px);
+		font-weight: 700;
+		letter-spacing: -0.02em;
 	}
 
 	.topbar-title span {
@@ -153,10 +168,7 @@
 	}
 
 	@media (max-width: 760px) {
-		.topbar-title span {
-			display: none;
-		}
-		.topbar-title p {
+		.topbar-title :is(p, h1) {
 			white-space: normal;
 			display: -webkit-box;
 			-webkit-line-clamp: 2;
@@ -166,8 +178,12 @@
 			line-height: 18px;
 		}
 	}
+	@media (max-width: 360px) {
+		.topbar-title span {
+			display: none;
+		}
+	}
 	@media (min-width: 900px) {
-		.topbar:not(.activity-bar),
 		.menu-button {
 			display: none;
 		}

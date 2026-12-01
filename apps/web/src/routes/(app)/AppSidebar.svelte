@@ -1,5 +1,4 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
 	import OncrLogo from '$lib/components/ui/OncrLogo.svelte';
 	import { menuItems } from '$lib/auth/menu';
 	import type { CurrentUser, MenuItem } from '$lib/auth/types';
@@ -20,12 +19,10 @@
 		pathname: string;
 		mobileOpen: boolean;
 		desktop: boolean;
-		tools?: Snippet;
 		closeMobile: () => void;
 	};
 
-	let { user, sidebarActivities, pathname, mobileOpen, desktop, tools, closeMobile }: Props =
-		$props();
+	let { user, sidebarActivities, pathname, mobileOpen, desktop, closeMobile }: Props = $props();
 	let openGroups = $state<Record<string, boolean | undefined>>({});
 
 	const visibleItems = $derived(
@@ -175,10 +172,7 @@
 			{/if}
 		{/each}
 	</nav>
-	<div class="sidebar-footer">
-		{#if desktop}<div class="sidebar-tools" role="group" aria-label="Cont și sincronizare">
-				{@render tools?.()}
-			</div>{/if}
+	<div class="sidebar-logo">
 		<OncrLogo />
 	</div>
 </aside>
@@ -226,21 +220,11 @@
 	.brand span {
 		margin: 0;
 	}
-	.sidebar-footer {
-		display: grid;
-		justify-items: center;
+	.sidebar-logo {
 		flex-shrink: 0;
-		gap: 10px;
-	}
-	.sidebar-tools {
-		min-height: 51px;
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
-		gap: 4px;
-		width: 100%;
-		border-top: 1px solid var(--sc-border);
-		padding-top: 6px;
+		align-self: center;
+		margin-top: auto;
+		padding-top: 12px;
 	}
 
 	.brand p {

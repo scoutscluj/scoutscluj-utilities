@@ -16,23 +16,20 @@
 </svelte:head>
 
 <section class="finance-documents">
-	<div class="page-heading">
-		<h1>Documente financiare</h1>
-		<div class="page-actions">
-			{#if data.isFinanceManager}
-				<a class="secondary-button" href={resolve('/finance')}>Panou financiar</a>
-			{/if}
-			{#if data.isFinanceManager && data.settings}
-				<button class="secondary-button" type="button" onclick={() => (settingsDialogOpen = true)}>
-					<Settings size={16} strokeWidth={2.4} aria-hidden="true" />
-					Keez
-				</button>
-			{/if}
-			<button class="add-document-button" type="button" onclick={() => (uploadDialogOpen = true)}>
-				<Upload size={16} strokeWidth={2.4} aria-hidden="true" />
-				Adaugă document
+	<div class="page-actions">
+		{#if data.isFinanceManager}
+			<a class="secondary-button" href={resolve('/finance')}>Panou financiar</a>
+		{/if}
+		{#if data.isFinanceManager && data.settings}
+			<button class="secondary-button" type="button" onclick={() => (settingsDialogOpen = true)}>
+				<Settings size={16} strokeWidth={2.4} aria-hidden="true" />
+				Keez
 			</button>
-		</div>
+		{/if}
+		<button class="add-document-button" type="button" onclick={() => (uploadDialogOpen = true)}>
+			<Upload size={16} strokeWidth={2.4} aria-hidden="true" />
+			Adaugă document
+		</button>
 	</div>
 
 	{#if form?.message}
@@ -117,22 +114,10 @@
 		gap: 10px;
 	}
 
-	.page-heading {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 16px;
-	}
-
-	h1,
 	h2,
 	h3,
 	p {
 		margin: 0;
-	}
-
-	h1 {
-		font-size: clamp(1.75rem, 2rem, 2.25rem);
 	}
 
 	.empty-state p {
@@ -300,10 +285,6 @@
 	}
 
 	@media (max-width: 760px) {
-		.page-heading {
-			display: grid;
-			gap: 10px;
-		}
 		.page-actions {
 			justify-content: flex-start;
 		}

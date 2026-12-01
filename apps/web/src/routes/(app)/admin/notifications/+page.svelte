@@ -92,13 +92,6 @@
 </svelte:head>
 
 <section class="notifications-admin">
-	<div class="page-heading">
-		<div>
-			<h1>Notificări</h1>
-			<p>Trimite broadcast-uri către utilizatorii care au activat notificările.</p>
-		</div>
-	</div>
-
 	<div class="summary-grid" aria-label="Abonamente active">
 		<div>
 			<span>Utilizatori abonați</span>
@@ -180,25 +173,11 @@
 		color: var(--sc-ink);
 	}
 
-	.page-heading {
-		display: flex;
-		align-items: flex-end;
-		justify-content: space-between;
-		gap: 16px;
-	}
-
-	h1,
 	h2,
 	p {
 		margin: 0;
 	}
 
-	h1 {
-		margin-top: 6px;
-		font-size: 2rem;
-	}
-
-	.page-heading p,
 	.form-footer p {
 		color: var(--sc-muted);
 	}
@@ -337,7 +316,6 @@
 	}
 
 	@media (max-width: 720px) {
-		.page-heading,
 		.form-footer {
 			align-items: stretch;
 			flex-direction: column;

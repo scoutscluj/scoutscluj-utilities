@@ -166,3 +166,73 @@ export const activitySubtitle = (activity: SidebarActivity) => {
 
 	return details.join(' · ');
 };
+
+export const routeTitle = (pathname: string) => {
+	if (pathname === '/') return 'Acasă';
+	if (pathname.startsWith('/cotizatie')) return 'Cotizație';
+	if (pathname === '/activities/new') return 'Activitate nouă';
+	if (pathname === '/activities') return 'Activități';
+	if (pathname.startsWith('/finance/documents')) return 'Documente financiare';
+	if (pathname === '/finance') return 'Panou financiar';
+	if (pathname.startsWith('/audit')) return 'Audit';
+	if (pathname.startsWith('/admin/notifications')) return 'Notificări';
+	if (pathname.startsWith('/admin/parental-consent')) return 'Acorduri parentale';
+	if (pathname.startsWith('/admin/members')) return 'Membri și unități';
+	if (pathname.startsWith('/admin/adult-documents')) return 'Documente adulți';
+	if (pathname.startsWith('/admin/users')) return 'Utilizatori';
+	if (pathname.startsWith('/admin/finance/payment-processor')) return 'Procesatori de plăți';
+	if (pathname.startsWith('/admin/finance/guide')) return 'Ghid financiar';
+	if (pathname.startsWith('/admin/finance/membership-settings')) return 'Configurare cotizații';
+	if (pathname.startsWith('/admin/finance/receipts')) return 'Încasări și alocări';
+	if (pathname.startsWith('/admin/finance/payments')) return 'Plăți în curs';
+	if (pathname.startsWith('/admin/finance/transfers')) return 'Transferuri naționale';
+	if (pathname.startsWith('/admin/finance/membership')) return 'Membri și cotizații';
+	if (pathname.startsWith('/admin/finance')) return 'Administrare financiară';
+	if (pathname.startsWith('/admin')) return 'Administrare';
+	if (pathname.startsWith('/profile/notifications')) return 'Setări notificări';
+	if (pathname.startsWith('/profile')) return 'Profil';
+	if (pathname.startsWith('/units')) return 'Membri și unități';
+	if (pathname.startsWith('/info/calendar')) return 'Calendar';
+	if (pathname.startsWith('/info/statut')) return 'Statut ONCR';
+	if (pathname.startsWith('/programe/regulamente')) return 'Regulament ONCR';
+	if (pathname.startsWith('/sediu/inventar')) return 'Inventar sediu';
+	if (pathname.startsWith('/sediu/regulament')) return 'Regulament sediu';
+	if (pathname.startsWith('/sediu/orar')) return 'Calendar sediu';
+	if (pathname.startsWith('/user/docs')) return 'Documentație aplicație';
+	if (pathname.startsWith('/user/feedback')) return 'Feedback';
+	return 'Resurse';
+};
+
+const pageHeadings: Readonly<Record<string, string>> = {
+	'/': 'Acasă',
+	'/activities': 'Activități',
+	'/activities/new': 'Pregătește o activitate nouă',
+	'/admin': 'Administrare',
+	'/admin/adult-documents': 'Documente adulți',
+	'/admin/finance': 'Administrare financiară',
+	'/admin/finance/guide': 'Ghid financiar',
+	'/admin/finance/membership': 'Membri și cotizații',
+	'/admin/finance/membership-settings': 'Configurare cotizații',
+	'/admin/finance/payment-processor': 'Procesatori de plăți',
+	'/admin/finance/payments': 'Plăți în curs',
+	'/admin/finance/receipts': 'Încasări și alocări',
+	'/admin/finance/transfers': 'Transferuri naționale',
+	'/admin/notifications': 'Notificări',
+	'/admin/parental-consent': 'Acorduri parentale',
+	'/admin/users': 'Utilizatori',
+	'/finance': 'Panou financiar',
+	'/finance/documents': 'Documente financiare',
+	'/info/calendar': 'Calendarul evenimentelor',
+	'/info/statut': 'Statut ONCR 2025',
+	'/profile/notifications': 'Setări notificări',
+	'/programe/regulamente': 'Regulament ONCR 2025',
+	'/sediu/inventar': 'Inventar sediu',
+	'/sediu/orar': 'Programul sediului',
+	'/sediu/regulament': 'Regulament Sediu',
+	'/units': 'Membri și unități',
+	'/user/docs': 'Documentație aplicație',
+	'/user/feedback': 'Feedback'
+};
+
+export const pageHeading = (pathname: string): string | undefined =>
+	pageHeadings[pathname.replace(/\/$/, '') || '/'];

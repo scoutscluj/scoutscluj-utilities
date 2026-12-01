@@ -78,8 +78,13 @@ for (const theme of ['light', 'dark'] as const)
 					await expect(
 						page.getByRole('heading', { level: 1, name: 'Acasă', exact: true })
 					).toBeVisible();
-					await expect(page.locator('.topbar')).not.toContainText('Acasă');
-					if (width >= 900) await expect(page.locator('.topbar')).toBeHidden();
+					await expect(
+						page.locator('.topbar').getByRole('heading', { name: 'Acasă', exact: true })
+					).toBeVisible();
+					await expect(page.locator('main').getByRole('heading', { level: 1 })).toHaveCount(0);
+					await expect(
+						page.locator('.topbar').getByRole('button', { name: /^Deschide meniul profilului/ })
+					).toBeVisible();
 				}
 
 				if (route === '/' && width === 320) {

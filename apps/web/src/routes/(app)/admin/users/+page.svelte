@@ -121,9 +121,6 @@
 
 <section class="users-page">
 	<div class="page-heading">
-		<div>
-			<h1>Utilizatori</h1>
-		</div>
 		<div class="heading-actions">
 			<a class="count-pill" href={resolve('/admin/users/local-access')}>Acces din alte centre</a>
 		</div>
@@ -401,15 +398,9 @@
 		gap: 16px;
 	}
 
-	h1,
 	h2,
 	p {
 		margin: 0;
-	}
-
-	h1 {
-		margin-top: 6px;
-		font-size: 2rem;
 	}
 
 	h2 {

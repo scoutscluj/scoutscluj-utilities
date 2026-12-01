@@ -161,17 +161,15 @@ for (const theme of ['light', 'dark'] as const)
 					await expect(
 						page.getByRole('heading', { level: 1, name: title, exact: true })
 					).toBeVisible();
-					await expect(page.locator('.topbar')).not.toContainText(title);
-					const account = page.getByRole('button', { name: /^Deschide meniul profilului/ });
-					await expect(account).toBeVisible();
-					if (width >= 900) {
-						await expect(page.locator('.topbar')).toBeHidden();
-						await expect(
-							page
-								.getByRole('group', { name: 'Cont și sincronizare' })
-								.getByRole('button', { name: /^Deschide meniul profilului/ })
-						).toBeVisible();
-					}
+					await expect(
+						page.locator('.topbar').getByRole('heading', { name: title, exact: true })
+					).toBeVisible();
+					await expect(page.locator('main').getByRole('heading', { level: 1 })).toHaveCount(0);
+					const profileButton = page
+						.locator('.topbar')
+						.getByRole('button', { name: /^Deschide meniul profilului/ });
+					await expect(profileButton).toBeVisible();
+					expect((await profileButton.boundingBox())!.x).toBeGreaterThan(width - 72);
 				}
 				if (route === '/sediu/inventar') {
 					if (width < 900)

@@ -8,10 +8,6 @@
 
 <svelte:head><title>Administrare financiară · Scouts Cluj</title></svelte:head>
 
-<header>
-	<h1>Administrare financiară</h1>
-	<p>Gestionează cotizațiile membrilor și configurarea plăților online.</p>
-</header>
 <div class="modules">
 	<a class="module-card" href={resolve('/admin/finance/membership')}>
 		<span class="icon"><Users size={24} /></span>
@@ -63,14 +59,6 @@
 </div>
 
 <style>
-	header {
-		margin-bottom: 28px;
-	}
-
-	h1 {
-		margin: 8px 0 12px;
-		font-size: clamp(24px, 3vw, 28px);
-	}
 	p {
 		color: var(--sc-muted);
 		line-height: 1.6;
@@ -133,9 +121,6 @@
 	}
 
 	@media (max-width: 760px) {
-		header {
-			margin-bottom: 16px;
-		}
 		.modules {
 			gap: 10px;
 		}

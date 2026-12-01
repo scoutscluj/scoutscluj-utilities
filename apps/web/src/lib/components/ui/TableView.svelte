@@ -6,6 +6,7 @@
 	let {
 		children,
 		label = 'Caută în tabel',
+		searchCaption = label,
 		paginated = true,
 		compact = false,
 		listSummary = false,
@@ -13,6 +14,7 @@
 	}: {
 		children: Snippet;
 		label?: string;
+		searchCaption?: string;
 		paginated?: boolean;
 		compact?: boolean;
 		listSummary?: boolean;
@@ -57,7 +59,7 @@
 	<div class="sc-table-view-controls">
 		<TableToolbar
 			>{#snippet filters()}<label
-					><span class:sc-sr-only={compact && !listSummary}>{label}</span><input
+					><span class:sc-sr-only={compact && !listSummary}>{searchCaption}</span><input
 						type="search"
 						bind:value={query}
 						oninput={() => (page = 0)}
@@ -105,12 +107,16 @@
 	.sc-table-view-content {
 		overflow-x: auto;
 	}
+	.with-summary :global(.sc-table-toolbar) {
+		margin-bottom: 3px;
+	}
 	.with-summary :global(.sc-table-filters input[type='search']) {
 		min-height: 44px;
 	}
 	.sc-table-result-count {
-		margin: 0 0 4px;
-		font-size: 0.875rem;
+		margin: 0 0 2px;
+		font-size: 0.8125rem;
+		line-height: 1.2;
 		color: var(--sc-muted);
 	}
 	.sc-table-empty {
@@ -121,14 +127,7 @@
 	}
 	@media print {
 		.sc-table-view-controls,
-		.with-summary :global(.sc-table-filters input[type='search']) {
-			min-height: 44px;
-		}
-		.sc-table-result-count {
-			margin: 4px 0 8px;
-			font-size: 0.875rem;
-			color: var(--sc-muted);
-		}
+		.sc-table-result-count,
 		.sc-table-empty {
 			display: none;
 		}

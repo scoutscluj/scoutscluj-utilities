@@ -37,11 +37,20 @@ test('member page renders while Orgo is held, then updates fees without resettin
 	await page.goto(`/units/${id}`);
 	await expect(page.getByRole('heading', { name: 'Membru test rapid' })).toBeVisible();
 	expect(performance.now() - start).toBeLessThan(3000);
+	const feeTab = page.getByRole('tab', { name: 'Cotizații', exact: true });
+	const dateTab = page.getByRole('tab', { name: 'Date', exact: true });
+	await feeTab.click();
 	await expect(page.getByText('Se verifică cotizațiile în Orgo…')).toBeVisible();
+	await dateTab.click();
+	await page.getByRole('button', { name: 'Editează fișa' }).click();
 	await page.getByText('Contacte personale', { exact: true }).click();
 	await page.locator('input[name="profile.phone"]').fill('0712345678');
 	release();
+	await expect(page.getByText('achitat direct în Orgo', { exact: false })).toBeAttached();
+	await expect(page.locator('input[name="profile.phone"]')).toBeVisible();
+	await feeTab.click();
 	await expect(page.getByText('achitat direct în Orgo', { exact: false })).toBeVisible();
+	await dateTab.click();
 	await expect(page.locator('input[name="profile.phone"]')).toHaveValue('0712345678');
 	expect(checks).toBe(1);
 	expect(await (await request.get('http://127.0.0.1:3037/test/stats')).json()).toEqual({

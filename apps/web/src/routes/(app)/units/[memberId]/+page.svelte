@@ -6,7 +6,7 @@
 	import TableView from '$lib/components/ui/TableView.svelte';
 	import { Tabs } from 'bits-ui';
 	import { tick, untrack } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { pushState } from '$app/navigation';
 	import { page } from '$app/state';
 	import InfoHint from '$lib/components/ui/InfoHint.svelte';
 	import { resolve } from '$app/paths';
@@ -75,7 +75,9 @@
 		{ id: 'member-responsibilities', label: 'Responsabilități' },
 		...(a.notes ? [{ id: 'member-notes', label: 'Notițe' }] : [])
 	]);
-	const requestedTab = $derived(page.url.searchParams.get('sectiune') ?? page.url.hash.slice(1));
+	const requestedTab = $derived(
+		page.state.memberProfileTab ?? page.url.searchParams.get('sectiune') ?? page.url.hash.slice(1)
+	);
 	const activeTab = $derived(tabs.find((tab) => tab.id === requestedTab)?.id ?? 'member-profile');
 	const canEditProfile = $derived(a.edit || a.own);
 	let editingProfile = $state(untrack(() => form?.section === 'profile' && !('success' in form)));
@@ -98,9 +100,9 @@
 	}
 
 	function changeTab(value: string) {
-		void goto(resolve(`/units/${m.id}?sectiune=${encodeURIComponent(value)}`), {
-			keepFocus: true,
-			noScroll: true
+		pushState(resolve(`/units/${m.id}?sectiune=${encodeURIComponent(value)}`), {
+			...page.state,
+			memberProfileTab: value
 		});
 	}
 </script>

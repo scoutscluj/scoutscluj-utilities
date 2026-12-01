@@ -7,7 +7,9 @@ declare global {
 			user: import('$lib/auth/types').CurrentUser | null;
 		}
 		// interface PageData {}
-		// interface PageState {}
+		interface PageState {
+			memberProfileTab?: string;
+		}
 		// interface Platform {}
 	}
 }

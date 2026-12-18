@@ -200,7 +200,10 @@ export const actions: Actions = {
 			return fail(response.status, { message: await readApiMessage(response) });
 		}
 
-		return { message: 'Documentul a fost încărcat.' };
+		return {
+			message: 'Documentul a fost încărcat.',
+			document: (await response.json()) as FinancialDocument
+		};
 	},
 	updateStatus: async ({ request, cookies, locals }) => {
 		if (!hasRole(locals.user, 'finance_manager')) {
@@ -232,7 +235,10 @@ export const actions: Actions = {
 			return fail(response.status, { message: await readApiMessage(response) });
 		}
 
-		return { message: 'Starea documentului a fost actualizată.' };
+		return {
+			message: 'Starea documentului a fost actualizată.',
+			document: (await response.json()) as FinancialDocument
+		};
 	},
 	sendDocument: async ({ request, cookies, locals }) => {
 		if (!hasRole(locals.user, 'finance_manager')) {

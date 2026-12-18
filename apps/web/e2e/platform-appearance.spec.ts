@@ -119,6 +119,91 @@ test.beforeEach(async ({ page, request }) => {
 });
 test.afterEach(({ page }) => expectNoRuntimeErrors(page));
 
+test('finance registry updates only the affected document', async ({ page, request }) => {
+	await page.goto('/finance/documents');
+	await page.getByRole('button', { name: 'Adaugă document', exact: true }).click();
+	const dialog = page.getByRole('dialog');
+	await dialog.locator('input[type=file]').setInputFiles({
+		name: 'Bon nou.pdf',
+		mimeType: 'application/pdf',
+		buffer: Buffer.from('%PDF-1.4')
+	});
+	await dialog.getByRole('button', { name: 'Trimite documentul' }).click();
+	const row = page.getByRole('article').filter({ hasText: 'Bon nou.pdf' });
+	await expect(row).toContainText('Gata de trimis');
+	await row.getByRole('button', { name: 'Acțiuni pentru Bon nou.pdf' }).click();
+	await page.getByRole('menuitem', { name: 'Editează documentul' }).click();
+	await dialog.getByLabel('Observații').fill('Verificat');
+	await dialog.getByRole('button', { name: 'Salvează' }).click();
+	await expect(row).toContainText('Verificat');
+	await row.getByRole('button', { name: 'Trimite la contabilitate' }).click();
+	await expect(row).toContainText('Retrimite la contabilitate');
+	await row.getByRole('button', { name: 'Acțiuni pentru Bon nou.pdf' }).click();
+	page.once('dialog', (confirmation) => confirmation.accept());
+	await page.getByRole('menuitem', { name: 'Șterge documentul' }).click();
+	await expect(row).toHaveCount(0);
+	await expect(page.getByRole('article')).toHaveCount(3);
+	const { calls } = await (await request.get(`${api}/test/platform/state`)).json();
+	expect(
+		calls.filter(
+			(call: { method: string; path: string }) =>
+				call.method === 'GET' && call.path === '/api/finance/documents'
+		)
+	).toHaveLength(1);
+});
+
+test('activity finance registry keeps the list in sync with its summary', async ({ page }) => {
+	await page.goto('/activities/1/finance');
+	const total = page.locator('.summary-grid span').first();
+	await expect(total).toHaveText('1');
+	await page.getByRole('button', { name: /Acțiuni pentru Factură transport/ }).click();
+	page.once('dialog', (confirmation) => confirmation.accept());
+	await page.getByRole('menuitem', { name: 'Șterge documentul' }).click();
+	await expect(total).toHaveText('0');
+	await expect(page.getByText('Nu există documente atașate.')).toBeVisible();
+});
+
+test('finance registry keeps the form and rows on failure', async ({ page, request }) => {
+	await request.post(`${api}/test/platform/configure`, { data: { financeFailure: true } });
+	await page.goto('/finance/documents');
+	await page.getByRole('button', { name: 'Adaugă document', exact: true }).click();
+	const dialog = page.getByRole('dialog');
+	await dialog.locator('input[type=file]').setInputFiles({
+		name: 'Invalid.pdf',
+		mimeType: 'application/pdf',
+		buffer: Buffer.from('invalid')
+	});
+	await dialog.getByRole('button', { name: 'Trimite documentul' }).click();
+	await expect(dialog.getByRole('alert')).toHaveText('Fișier invalid.');
+	await expect(dialog.locator('input[type=file]')).toHaveValue(/Invalid.pdf$/);
+	await closeDialog(page);
+	const row = page.getByRole('article').first();
+	await row.getByRole('button', { name: 'Trimite la contabilitate' }).click();
+	await expect(row).toContainText('Reîncearcă trimiterea');
+	await expect(row).toContainText('Trimitere refuzată.');
+	await row.getByRole('button', { name: /Acțiuni pentru/ }).click();
+	page.once('dialog', (confirmation) => confirmation.accept());
+	await page.getByRole('menuitem', { name: 'Șterge documentul' }).click();
+	await expect(page.getByText('Ștergere refuzată.')).toBeVisible();
+	await expect(row).toContainText('Bon echipament camp.pdf');
+});
+
+test('finance registry defers offscreen PDF previews until scroll', async ({ page, request }) => {
+	await request.post(`${api}/test/platform/configure`, { data: { extraDocuments: 18 } });
+	const previews = new Set<string>();
+	page.on('request', (req) => {
+		if (req.url().includes('/file?preview=1')) previews.add(new URL(req.url()).pathname);
+	});
+	await page.goto('/finance/documents');
+	await expect(page.locator('.document-row').first().locator('.preview-state')).toHaveCount(0);
+	const last = page.locator('.document-row').last();
+	await expect(last).not.toBeInViewport();
+	expect(previews.has('/finance/documents/27/file')).toBe(false);
+	await last.scrollIntoViewIfNeeded();
+	await expect.poll(() => previews.has('/finance/documents/27/file')).toBe(true);
+	await expect(last.locator('.preview-state')).toHaveCount(0);
+});
+
 const surfaces = [
 	['/profile', 'personal-profile'],
 	['/profile/notifications', 'personal-notifications'],

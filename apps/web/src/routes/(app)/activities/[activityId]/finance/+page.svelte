@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { goto } from '$app/navigation';
+	import { goto, invalidate } from '$app/navigation';
+	import { createDocumentRegistry } from '../../../finance/documents/registry.svelte';
 	import ActionMenu from '$lib/components/ui/ActionMenu.svelte';
 	import { Upload, X } from '@lucide/svelte';
 	import { Dialog } from 'bits-ui';
@@ -11,6 +12,12 @@
 	let { data, form } = $props();
 	let uploadDialogOpen = $state(false);
 	let settingsDialogOpen = $state(false);
+	const registry = createDocumentRegistry(
+		() => data.documents,
+		() => {
+			void invalidate(`activity:details-${data.activity.id}`);
+		}
+	);
 </script>
 
 <section class="finance-tab">
@@ -87,6 +94,10 @@
 				</div>
 
 				<FinancialDocumentUploadForm
+					onuploaded={(document) => {
+						registry.add(document);
+						uploadDialogOpen = false;
+					}}
 					handoffMode={data.handoffGuidance.keezHandoffMode}
 					showHeader={false}
 					fixedActivityId={data.activity.id}
@@ -120,10 +131,15 @@
 	{/if}
 
 	<section class="documents-panel" aria-label="Documente financiare">
-		{#if data.documents.length}
+		{#if registry.documents.length}
 			<div class="document-list">
-				{#each data.documents as document (document.id)}
-					<FinancialDocumentRegistryRow {document} isFinanceManager={data.isFinanceManager} />
+				{#each registry.documents as document (document.id)}
+					<FinancialDocumentRegistryRow
+						{document}
+						isFinanceManager={data.isFinanceManager}
+						onupdate={registry.update}
+						ondelete={registry.remove}
+					/>
 				{/each}
 			</div>
 		{:else}

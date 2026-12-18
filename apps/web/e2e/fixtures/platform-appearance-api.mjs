@@ -4,6 +4,7 @@ const upstream = 'http://127.0.0.1:3018';
 const stamp = '2026-11-13T09:30:00Z';
 let calls = [];
 let inventoryFailure = false;
+let financeFailure = false;
 const items = [
 	{
 		id: 1,
@@ -63,7 +64,7 @@ const inventoryOptions = {
 	locations: ['Depozit · raftul 2', 'Dulapul de echipament', 'Camera de activități'].map(option),
 	conditions: ['Buna', 'De verificat', 'De reparat'].map(option)
 };
-const documents = ['uploaded', 'needs_clarification', 'sent'].map((status, index) => ({
+const initialDocuments = ['uploaded', 'needs_clarification', 'sent'].map((status, index) => ({
 	id: index + 1,
 	uploaderId: 1,
 	uploaderName: 'Ana Popescu',
@@ -148,6 +149,7 @@ const previewPdf = (() => {
 	output += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
 	return Buffer.from(output);
 })();
+let documents = [...initialDocuments];
 const respond = (res, value, status = 200) => {
 	res.writeHead(status, {
 		'content-type': 'application/json',
@@ -171,13 +173,21 @@ createServer(async (req, res) => {
 	const body = Buffer.concat(chunks);
 	const input = () => (body.length ? JSON.parse(body.toString()) : {});
 	if (path === '/test/platform/reset') {
+		documents = [...initialDocuments];
 		calls = [];
 		inventoryFailure = false;
+		financeFailure = false;
 		return respond(res, {});
 	}
 	if (path === '/test/platform/state') return respond(res, { calls });
 	if (path === '/test/platform/configure') {
+		if (input().extraDocuments) {
+			for (let i = 0; i < input().extraDocuments; i++) {
+				documents.push({ ...initialDocuments[0], id: i + 10, originalFilename: `Bon ${i}.pdf` });
+			}
+		}
 		inventoryFailure = input().inventoryFailure ?? false;
+		financeFailure = input().financeFailure ?? false;
 		return respond(res, {});
 	}
 	calls.push({ method: req.method, path: req.url });
@@ -346,6 +356,21 @@ createServer(async (req, res) => {
 				startDate: '2027-03-20T08:00:00Z'
 			}
 		]);
+	if (path === '/api/activity-registrations/1/access') return respond(res, { finance: true });
+	if (path === '/api/activities/1') {
+		const attached = documents.filter((item) => item.activityId === 1);
+		return respond(res, {
+			id: 1,
+			title: 'Camp de toamnă',
+			departments: ['finance'],
+			financeSummary: {
+				totalDocuments: attached.length,
+				openDocuments: attached.filter((item) => item.status !== 'sent').length,
+				sentDocuments: attached.filter((item) => item.status === 'sent').length,
+				needsClarification: attached.filter((item) => item.status === 'needs_clarification').length
+			}
+		});
+	}
 	if (path === '/api/activities')
 		return respond(res, [
 			{
@@ -372,7 +397,13 @@ createServer(async (req, res) => {
 		});
 	if (path === '/api/finance/settings' || path === '/api/finance/documents/handoff-guidance')
 		return respond(res, financeSettings);
-	if (path === '/api/finance/documents' && req.method === 'GET') return respond(res, documents);
+	if (path === '/api/finance/documents' && req.method === 'GET') {
+		const activityId = Number(url.searchParams.get('activityId'));
+		return respond(
+			res,
+			activityId ? documents.filter((item) => item.activityId === activityId) : documents
+		);
+	}
 	if (/^\/api\/finance\/documents\/\d+\/file$/.test(path) && req.method === 'GET') {
 		res.writeHead(200, {
 			'content-type': 'application/pdf',
@@ -382,8 +413,36 @@ createServer(async (req, res) => {
 		});
 		return res.end(previewPdf);
 	}
-	if (path.startsWith('/api/finance/documents') && req.method !== 'GET')
-		return respond(res, { ...documents[0], ...input() }, 201);
+	if (path === '/api/finance/documents' && req.method === 'POST') {
+		if (financeFailure) return respond(res, { message: 'Fișier invalid.' }, 400);
+		const document = {
+			...initialDocuments[0],
+			id: Math.max(0, ...documents.map((item) => item.id)) + 1,
+			originalFilename: input().fileName,
+			activityId: input().activityId,
+			status: 'ready_to_send'
+		};
+		documents.unshift(document);
+		return respond(res, document, 201);
+	}
+	const financeAction = path.match(/^\/api\/finance\/documents\/(\d+)(?:\/(send|status))?$/);
+	if (financeAction) {
+		const index = documents.findIndex((item) => item.id === Number(financeAction[1]));
+		if (index === -1) return respond(res, {}, 404);
+		if (req.method === 'DELETE') {
+			if (financeFailure) return respond(res, { message: 'Ștergere refuzată.' }, 403);
+			documents.splice(index, 1);
+			return respond(res, { deleted: true });
+		}
+		const changes =
+			financeAction[2] === 'send'
+				? financeFailure
+					? { status: 'send_failed', lastHandoffError: 'Trimitere refuzată.' }
+					: { status: 'sent' }
+				: input();
+		documents[index] = { ...documents[index], ...changes };
+		return respond(res, documents[index]);
+	}
 	if (path === '/api/members/orgo/outbox')
 		return respond(res, {
 			members: [

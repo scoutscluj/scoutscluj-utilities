@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { createDocumentRegistry } from './registry.svelte';
 	import { Settings, Upload, X } from '@lucide/svelte';
 	import { Dialog } from 'bits-ui';
 	import FinanceSettingsForm from './FinanceSettingsForm.svelte';
@@ -9,6 +10,7 @@
 	let { data, form } = $props();
 	let uploadDialogOpen = $state(false);
 	let settingsDialogOpen = $state(false);
+	const registry = createDocumentRegistry(() => data.documents);
 </script>
 
 <svelte:head>
@@ -53,6 +55,10 @@
 				</div>
 
 				<FinancialDocumentUploadForm
+					onuploaded={(document) => {
+						registry.add(document);
+						uploadDialogOpen = false;
+					}}
 					activities={data.activities}
 					handoffMode={data.handoffGuidance.keezHandoffMode}
 					showHeader={false}
@@ -87,10 +93,15 @@
 	<section class="documents-section">
 		<h2 class="sc-sr-only">{data.isFinanceManager ? 'Toate documentele' : 'Documentele mele'}</h2>
 
-		{#if data.documents.length}
+		{#if registry.documents.length}
 			<div class="document-list">
-				{#each data.documents as document (document.id)}
-					<FinancialDocumentRegistryRow {document} isFinanceManager={data.isFinanceManager} />
+				{#each registry.documents as document (document.id)}
+					<FinancialDocumentRegistryRow
+						{document}
+						isFinanceManager={data.isFinanceManager}
+						onupdate={registry.update}
+						ondelete={registry.remove}
+					/>
 				{/each}
 			</div>
 		{:else}

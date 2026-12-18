@@ -69,9 +69,10 @@ const parseActivityId = (value: string | undefined) => {
 	return activityId;
 };
 
-export const load: LayoutServerLoad = async ({ cookies, params, url }) => {
+export const load: LayoutServerLoad = async ({ cookies, params, url, depends }) => {
 	const sessionToken = getSessionToken(cookies);
 	const activityId = parseActivityId(params.activityId);
+	depends(`activity:details-${activityId}`);
 	const response = await apiFetch(`/api/activities/${activityId}`, {
 		headers: authHeaders(sessionToken)
 	});

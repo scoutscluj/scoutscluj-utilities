@@ -116,6 +116,8 @@ const createService = ({
   attempts?: FinancialDocumentHandoffAttempt[];
 } = {}) => {
   const documentsRepository = {
+    find: jest.fn(() => Promise.resolve([document])),
+    findAll: jest.fn(() => Promise.resolve([document])),
     findOne: jest.fn(() => Promise.resolve(document)),
     create: jest.fn((value: FinancialDocument) => value),
   };
@@ -140,6 +142,7 @@ const createService = ({
     ),
   };
   const em = {
+    remove: jest.fn(),
     persist: jest.fn(),
     flush: jest.fn(() => Promise.resolve(undefined)),
   };
@@ -169,6 +172,42 @@ const createService = ({
     auditService,
   };
 };
+
+describe('FinanceService document queries', () => {
+  it('keeps file bytes out of registry, summary and deletion queries', async () => {
+    const { service, documentsRepository, auditService, em } = createService();
+    await service.listDocuments(financeUser);
+    await service.listDocumentsForActivity(financeUser, 42);
+    await service.getSummary(financeUser);
+    await service.deleteDocument(financeUser, 1);
+
+    expect(documentsRepository.find).toHaveBeenCalledTimes(2);
+    for (const filter of [{}, { activityId: 42 }]) {
+      expect(documentsRepository.find).toHaveBeenCalledWith(
+        filter,
+        expect.objectContaining({ exclude: ['fileData'] }),
+      );
+    }
+    expect(documentsRepository.findAll).toHaveBeenCalledWith({
+      fields: ['activityId', 'status'],
+    });
+    expect(documentsRepository.findOne).toHaveBeenCalledWith(
+      { id: 1 },
+      { exclude: ['fileData'] },
+    );
+    expect(auditService.record).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'financial_document.deleted' }),
+    );
+    expect(em.remove).toHaveBeenCalled();
+  });
+
+  it('still returns the full file to an authorized viewer', async () => {
+    const { service, documentsRepository } = createService();
+    const file = await service.getDocumentFile(financeUser, 1);
+    expect(documentsRepository.findOne).toHaveBeenCalledWith({ id: 1 });
+    expect(file.fileData).toEqual(Buffer.from('document'));
+  });
+});
 
 describe('FinanceService document handoff state', () => {
   it('does not expose a stale failed handoff after a later success', async () => {

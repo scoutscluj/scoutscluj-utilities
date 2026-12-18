@@ -1,4 +1,5 @@
 import type { Dashboard, Obligation, Receipt } from './types';
+import { csvCell } from '$lib/members/registry-table';
 
 export const feePlans = [
 	['normal', 'Normală', 300],
@@ -49,9 +50,102 @@ export type MembershipAdminForm = {
 	preview?: import('./types').RosterPreview;
 };
 
-export function membershipProgress(ledger: Dashboard, periodId?: string) {
-	const obligations = ledger.obligations.filter(
-		(o) => o.periodId === periodId && o.collectionEnabled !== false
+export const structureLabels = {
+	cluj: 'Cluj',
+	floresti: 'Florești',
+	unknown: 'Fără structură'
+};
+export type StructureFilter = keyof typeof structureLabels | 'all';
+export function structureOf(o: Obligation) {
+	return o.structureId === 'cluj' || o.structureId === 'floresti' ? o.structureId : 'unknown';
+}
+
+export function periodMembers(
+	ledger: Dashboard,
+	periodId: string | undefined,
+	structure: StructureFilter
+) {
+	return ledger.obligations.filter(
+		(o) => o.periodId === periodId && (structure === 'all' || structureOf(o) === structure)
+	);
+}
+
+export function nationalCandidates(ledger: Dashboard, periodId?: string) {
+	const transferred = new Set(ledger.nationalItems.map((item) => item.obligationId));
+	return periodMembers(ledger, periodId, 'all').filter(
+		(o) =>
+			o.collectionEnabled !== false &&
+			o.nationalBani > 0 &&
+			!o.nationalDirectBani &&
+			!transferred.has(o.id) &&
+			!needsPaymentReview(ledger, o) &&
+			allocatedAmount(ledger, o.id) >= o.totalBani
+	);
+}
+
+export function nationalTotals(members: Obligation[]) {
+	const totals = { cluj: 0, floresti: 0, unknown: 0, total: 0 };
+	for (const o of members) {
+		totals[structureOf(o)] += o.nationalBani;
+		totals.total += o.nationalBani;
+	}
+	return totals;
+}
+
+export function outstandingMembers(ledger: Dashboard, members: Obligation[]) {
+	return members.filter(
+		(o) => o.collectionEnabled !== false && allocatedAmount(ledger, o.id) < o.totalBani
+	);
+}
+
+export function arrearsCsv(ledger: Dashboard, outstanding: Obligation[]) {
+	const sort = new Intl.Collator('ro', { numeric: true });
+	const unit = (o: Obligation) => o.unitName || 'Fără unitate';
+	const ron = (bani: number) => (bani / 100).toFixed(2).replace('.', ',');
+	const rows = outstanding
+		.toSorted(
+			(a, b) =>
+				sort.compare(structureOf(a), structureOf(b)) ||
+				sort.compare(unit(a), unit(b)) ||
+				sort.compare(a.memberName, b.memberName)
+		)
+		.map((o) => {
+			const paid = allocatedAmount(ledger, o.id);
+			return [
+				structureLabels[structureOf(o)],
+				unit(o),
+				o.memberName,
+				o.orgoUserId,
+				ledger.periods.find((p) => p.id === o.periodId)?.name ?? o.periodId,
+				needsPaymentReview(ledger, o) ? 'De verificat' : paid ? 'Parțial' : 'Neplătit',
+				ron(o.totalBani),
+				ron(paid),
+				ron(o.totalBani - paid)
+			];
+		});
+	const headers = [
+		'Structură',
+		'Unitate',
+		'Membru',
+		'ID Orgo',
+		'Perioadă',
+		'Stare',
+		'Datorat (RON)',
+		'Achitat (RON)',
+		'Restant (RON)'
+	];
+	return (
+		'\uFEFF' + [headers, ...rows].map((row) => row.map(csvCell).join(';')).join('\r\n') + '\r\n'
+	);
+}
+
+export function membershipProgress(
+	ledger: Dashboard,
+	periodId?: string,
+	structure: StructureFilter = 'all'
+) {
+	const obligations = periodMembers(ledger, periodId, structure).filter(
+		(o) => o.collectionEnabled !== false
 	);
 	const totalBani = obligations.reduce((sum, o) => sum + o.totalBani, 0);
 	const collectedBani = obligations.reduce(

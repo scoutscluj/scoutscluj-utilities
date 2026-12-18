@@ -13,6 +13,14 @@
 	import { onMount } from 'svelte';
 	import { money } from './types';
 	import {
+		arrearsCsv,
+		nationalCandidates,
+		nationalTotals,
+		outstandingMembers,
+		periodMembers,
+		structureLabels,
+		structureOf,
+		type StructureFilter,
 		feePlans,
 		admissionPaidInPeriod,
 		allocatedAmount,
@@ -36,6 +44,7 @@
 	let expandedMembers = $state<string[]>([]);
 	const listId = $props.id();
 	let periodFilter = $state('');
+	let structure = $state<StructureFilter>('all');
 	let paymentFilter = $state('all');
 	let selected = $state<string[]>([]);
 	let receiptOpen = $state(false);
@@ -48,7 +57,8 @@
 	let reviewOpen = $state(false);
 	const activePeriod = $derived(ledger.periods.find((period) => period.active));
 	const activeFilterCount = $derived(
-		Number(paymentFilter !== 'all') +
+		Number(structure !== 'all') +
+			Number(paymentFilter !== 'all') +
 			Number(Boolean(periodFilter && periodFilter !== activePeriod?.id))
 	);
 	const paid = (id: string) => allocatedAmount(ledger, id);
@@ -81,14 +91,23 @@
 		manually_confirmed: 'ORGO: verificat manual',
 		correction_required: 'Necesită corecție'
 	};
-	const obligations = $derived(
-		ledger.obligations.filter((o) => o.periodId === (periodFilter || activePeriod?.id))
-	);
-	const totals = $derived(membershipProgress(ledger, periodFilter || activePeriod?.id));
+	const periodId = $derived(periodFilter || activePeriod?.id);
+	const obligations = $derived(periodMembers(ledger, periodId, structure));
+	const totals = $derived(membershipProgress(ledger, periodId, structure));
+	const outstanding = $derived(transfers ? [] : outstandingMembers(ledger, obligations));
+	const eligible = $derived(transfers ? nationalCandidates(ledger, periodId) : []);
+	const eligibleIds = $derived(new Set(eligible.map((o) => o.id)));
+	const due = $derived(nationalTotals(eligible));
+	const summaryKeys = ['cluj', 'floresti', 'unknown', 'total'] as const;
+	const selection = $derived(eligible.filter((o) => selected.includes(o.id)));
+	const batch = $derived(nationalTotals(selection));
 	const filtered = $derived(
 		obligations.filter(
 			(o) =>
-				(paymentFilter === 'all' || paymentState(o) === paymentFilter) &&
+				(paymentFilter === 'all' ||
+					(paymentFilter === 'eligible'
+						? eligibleIds.has(o.id)
+						: paymentState(o) === paymentFilter)) &&
 				matchesSearch(`${o.memberName} ${o.orgoUserId} ${o.cardId ?? ''}`, search)
 		)
 	);
@@ -99,9 +118,19 @@
 	const pageRows = $derived(
 		filtered.slice(activePage * effectiveSize, (activePage + 1) * effectiveSize)
 	);
-	const batchTotal = $derived(
-		obligations.filter((o) => selected.includes(o.id)).reduce((sum, o) => sum + o.nationalBani, 0)
-	);
+	function toggle(id: string, checked: boolean) {
+		selected = checked ? [...selected, id] : selected.filter((item) => item !== id);
+	}
+
+	function exportArrears() {
+		const link = document.createElement('a');
+		const csv = arrearsCsv(ledger, outstanding);
+		link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+		const period = ledger.periods.find((p) => p.id === periodId);
+		link.download = `restante-${period?.startsOn ?? periodId}-${structure}.csv`;
+		link.click();
+		URL.revokeObjectURL(link.href);
+	}
 </script>
 
 {#if !transfers}
@@ -110,7 +139,9 @@
 			<div>
 				<span class="eyebrow"
 					>Cotizații · {ledger.periods.find((p) => p.id === (periodFilter || activePeriod?.id))
-						?.name ?? 'Nicio perioadă'}</span
+						?.name ?? 'Nicio perioadă'} · {structure === 'all'
+						? 'Toate structurile'
+						: structureLabels[structure]}</span
 				>
 				<h2>{totals.paidMembers} <span>din {totals.members} membri au achitat integral</span></h2>
 			</div>
@@ -126,6 +157,9 @@
 				>Restant: <b>{money(totals.remainingBani)}</b></span
 			><span>{totals.members - totals.paidMembers} cotizații de finalizat</span>
 		</div>
+		<button type="button" disabled={!ready || !outstanding.length} onclick={exportArrears}
+			>Exportă restanțele pe unități · CSV ({outstanding.length})</button
+		>
 	</section>
 	<div class="stats-grid" aria-label="Totaluri cotizații">
 		<div class="stat"><Users size={18} /><span>Membri</span><strong>{totals.members}</strong></div>
@@ -167,30 +201,64 @@
 						periodFilter = e.currentTarget.value;
 						page = 0;
 						selected = [];
-						page = 0;
 					}}
 				>
 					{#each ledger.periods as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
 				</select></label
 			>
 			<label
-				>Starea cotizației<select
-					bind:value={paymentFilter}
-					onchange={() => {
-						selected = [];
-						page = 0;
-					}}
-				>
-					<option value="all">Toate</option><option value="paid">Plătit</option><option
-						value="partial">Parțial</option
-					><option value="unpaid">Neplătit</option><option value="review">De verificat</option>
+				>Structură<select bind:value={structure} onchange={() => (page = 0)}>
+					<option value="all">Toate structurile</option>
+					<option value="cluj">Cluj</option>
+					<option value="floresti">Florești</option>
+					<option value="unknown">Fără structură</option>
+				</select></label
+			>
+			<label
+				>Starea cotizației<select bind:value={paymentFilter} onchange={() => (page = 0)}>
+					<option value="all">Toate</option>
+					{#if transfers}<option value="eligible">De transferat</option>{/if}<option value="paid"
+						>Plătit</option
+					><option value="partial">Parțial</option><option value="unpaid">Neplătit</option><option
+						value="review">De verificat</option
+					>
 				</select></label
 			>
 		</div>
 	</div>
-	{#if transfers}<p>
-			Selectează membrii cu cotizația integral achitată pentru a înregistra transferul național.
-		</p>{/if}
+	{#if transfers}
+		<div
+			class="national-summary"
+			role="group"
+			aria-label="De transferat la național"
+			aria-live="polite"
+		>
+			{#each summaryKeys as key (key)}
+				{#if key !== 'unknown' || due.unknown}
+					<div class:combined={key === 'total'}>
+						<span>{key === 'total' ? 'Total de transferat' : structureLabels[key]}</span>
+						<strong>{money(due[key])}</strong>
+						<small>Selectat · {money(batch[key])}</small>
+					</div>
+				{/if}
+			{/each}
+		</div>
+		<div class="selection-actions">
+			<button
+				type="button"
+				disabled={!ready || !eligible.length}
+				onclick={() => (selected = [...eligibleIds])}
+				>Selectează toți eligibilii ({eligible.length})</button
+			>
+			{#if selected.length}<button type="button" onclick={() => (selected = [])}
+					>Golește selecția</button
+				>{/if}
+		</div>
+		<p class="scope-note">
+			Selecția include toate structurile și paginile. Excludem plățile directe în Orgo, inclusiv
+			cele parțiale.
+		</p>
+	{/if}
 	{#snippet memberRows()}
 		<div class="scroll desktop-ledger" class:transfer-ledger={transfers}>
 			<table class="member-ledger" use:highlightSearch={search}>
@@ -198,9 +266,8 @@
 					><tr
 						>{#if transfers}<th>Transfer</th>{/if}<th>Membru</th><th>Plan</th><th>Datorat</th><th
 							>Achitat</th
-						><th>Restant</th>{#if transfers}<th>Național</th>{/if}<th>Stare</th>{#if !transfers}<th
-								>Acțiuni</th
-							>{/if}</tr
+						><th>Restant</th>{#if transfers}<th>De transferat</th>{/if}<th>Stare</th
+						>{#if !transfers}<th>Acțiuni</th>{/if}</tr
 					></thead
 				>
 				<tbody>
@@ -208,10 +275,11 @@
 						{@const item = ledger.nationalItems.find((n) => n.obligationId === o.id)}
 						<tr>
 							{#if transfers}<td data-label="Transfer"
-									>{#if !item && !o.nationalDirectBani && paid(o.id) >= o.totalBani}<input
+									>{#if eligibleIds.has(o.id)}<input
 											type="checkbox"
 											value={o.id}
-											bind:group={selected}
+											checked={selected.includes(o.id)}
+											onchange={(e) => toggle(o.id, e.currentTarget.checked)}
 											aria-label={`Include ${o.memberName}`}
 										/>{/if}</td
 								>{/if}
@@ -220,7 +288,9 @@
 										class="admission-badge"
 										title="Taxa unică de adeziune a fost achitată în această perioadă"
 										>Adeziune achitată</span
-									>{/if}<small>ID Orgo {o.orgoUserId} {o.cardId ? `· ${o.cardId}` : ''}</small></td
+									>{/if}<small
+									>{structureLabels[structureOf(o)]} · {o.unitName ?? 'Fără unitate'}</small
+								><small>ID Orgo {o.orgoUserId} {o.cardId ? `· ${o.cardId}` : ''}</small></td
 							>
 							<td data-label="Plan">
 								<div class="plan-control">
@@ -257,12 +327,14 @@
 									? '—'
 									: money(Math.max(0, o.totalBani - paid(o.id)))}</td
 							>
-							{#if transfers}<td data-label="Național">{money(o.nationalBani)}</td>{/if}
+							{#if transfers}<td data-label="De transferat"
+									>{money(eligibleIds.has(o.id) ? o.nationalBani : 0)}</td
+								>{/if}
 							<td class="member-state"
 								><FinanceStatus
 									state={paymentState(o)}
-									label={o.nationalDirectBani
-										? 'Național achitat direct în Orgo'
+									label={transfers && o.nationalDirectBani
+										? 'Plată directă în Orgo'
 										: transfers && item && !needsReview(o)
 											? (nationalLabels[item.orgoState] ?? item.orgoState)
 											: transfers && paymentState(o) === 'paid'
@@ -317,17 +389,20 @@
 									: [...expandedMembers, o.id])}
 						>
 							<strong>{o.memberName}</strong>
+							<small class="muted"
+								>{structureLabels[structureOf(o)]} · {o.unitName ?? 'Fără unitate'}</small
+							>
 							<span class="mobile-member-summary"
 								><FinanceStatus
 									state={paymentState(o)}
-									label={o.nationalDirectBani
-										? 'Național achitat direct'
+									label={transfers && o.nationalDirectBani
+										? 'Plată directă în Orgo'
 										: transfers && nationalItem && !needsReview(o)
 											? (nationalLabels[nationalItem.orgoState] ?? nationalItem.orgoState)
 											: labels[paymentState(o)]}
 								/><span
 									>{transfers
-										? money(o.nationalBani)
+										? money(eligibleIds.has(o.id) ? o.nationalBani : 0)
 										: o.collectionEnabled === false
 											? '—'
 											: money(Math.max(0, o.totalBani - paid(o.id)))}
@@ -339,12 +414,12 @@
 							>
 						</button>
 						{#if transfers}
-							{#if !nationalItem && !o.nationalDirectBani && paid(o.id) >= o.totalBani}<label
-									class="quick-selection"
+							{#if eligibleIds.has(o.id)}<label class="quick-selection"
 									><input
 										type="checkbox"
 										value={o.id}
-										bind:group={selected}
+										checked={selected.includes(o.id)}
+										onchange={(e) => toggle(o.id, e.currentTarget.checked)}
 										aria-label={`Include ${o.memberName}`}
 									/></label
 								>{/if}
@@ -427,11 +502,19 @@
 	{#if transfers}
 		<form method="POST">
 			<input type="hidden" name="action" value="batch" />
-			{#each selected as id (id)}<input type="hidden" name="obligationIds" value={id} />{/each}
+			<input type="hidden" name="expectedTotalBani" value={batch.total} />
+			{#each selection as member (member.id)}<input
+					type="hidden"
+					name="obligationIds"
+					value={member.id}
+				/>{/each}
 			{@render memberRows()}
 			<div class="transfer-confirmation">
 				<p>
-					{selected.length} membri selectați · Total național: <strong>{money(batchTotal)}</strong>
+					<strong>{money(batch.total)}</strong> · Membri selectați din toate paginile · {selection.length}
+					<br />Cluj · {money(batch.cluj)} · Florești · {money(batch.floresti)}
+					{#if batch.unknown}
+						· Fără structură · {money(batch.unknown)}{/if}
 				</p>
 				<div class="grid">
 					<label
@@ -449,7 +532,14 @@
 					înregistrare, aplicația verifică și marchează cotizațiile în ORGO folosind tokenul tău,
 					dacă ai drepturile financiare necesare.
 				</p>
-				<button disabled={selected.length === 0}>Confirmă transferul național</button>
+				{#if selection.length !== selected.length}
+					<p role="alert">
+						Eligibilitatea s-a schimbat. Refă selecția și verifică suma înainte de confirmare.
+					</p>
+				{/if}
+				<button disabled={!selection.length || selection.length !== selected.length}
+					>Confirmă transferul național</button
+				>
 			</div>
 		</form>
 	{:else}{@render memberRows()}{/if}
@@ -621,6 +711,56 @@
 			font-size: 1.8rem;
 		}
 	}
+	.national-summary {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(158px, 100%), 1fr));
+		gap: 12px;
+		padding: 16px 0;
+		margin-top: 16px;
+		border-block: 1px solid var(--sc-border);
+		font-variant-numeric: tabular-nums;
+	}
+	.national-summary div {
+		display: grid;
+		gap: 4px;
+	}
+	.national-summary strong {
+		font-size: 1.2rem;
+	}
+	.national-summary .combined strong {
+		color: var(--sc-success);
+	}
+	.national-summary small,
+	.scope-note {
+		color: var(--sc-muted);
+		font-size: 0.84rem;
+	}
+	.selection-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 10px;
+	}
+	@container finance (max-width: 520px) {
+		.national-summary {
+			padding: 10px 0;
+			gap: 8px;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			font-size: 0.86rem;
+		}
+		.national-summary div {
+			gap: 0;
+		}
+		.scope-note {
+			margin: 8px 0;
+		}
+		.national-summary .combined {
+			grid-column: 1/-1;
+		}
+		.national-summary strong {
+			font-size: 1rem;
+			overflow-wrap: anywhere;
+		}
+	}
 	.transfer-confirmation {
 		margin-top: 24px;
 		border-top: 1px solid var(--sc-border);
@@ -706,7 +846,7 @@
 	}
 	.registry-toolbar {
 		display: grid;
-		grid-template-columns: minmax(180px, 2fr) repeat(2, minmax(160px, 1fr));
+		grid-template-columns: minmax(180px, 1.4fr) repeat(3, minmax(150px, 1fr));
 		gap: 12px;
 	}
 	.filter-fields {
@@ -776,7 +916,7 @@
 			display: none;
 		}
 		.mobile-members .mobile-member {
-			padding: 12px 0;
+			padding: 8px 0;
 			border-bottom: 1px solid var(--sc-border);
 		}
 		.mobile-member-line {
@@ -788,7 +928,8 @@
 		.mobile-members .member-toggle {
 			position: relative;
 			display: grid;
-			gap: 8px;
+			gap: 3px;
+			line-height: 1.3;
 			width: 100%;
 			text-align: left;
 			background: transparent;
@@ -805,7 +946,7 @@
 			display: flex;
 			align-items: center;
 			flex-wrap: wrap;
-			gap: 6px 10px;
+			gap: 3px 8px;
 			font-size: 12px;
 		}
 		.mobile-member-summary > span {

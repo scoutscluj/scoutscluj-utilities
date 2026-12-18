@@ -25,6 +25,7 @@
 				await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
 				const pdfjs = await import('pdfjs-dist');
+				if (disposed) return;
 				pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 				loadingTask = pdfjs.getDocument({ url });
@@ -71,13 +72,25 @@
 					hasError = true;
 					isLoading = false;
 				}
+			} finally {
+				// The canvas keeps the rendered page without retaining a PDF worker per row.
+				if (!disposed) {
+					void loadingTask?.destroy();
+					loadingTask = null;
+				}
 			}
 		};
 
-		void renderFirstPage();
+		const observer = new IntersectionObserver((entries) => {
+			if (disposed || !entries.some((entry) => entry.isIntersecting)) return;
+			observer.disconnect();
+			void renderFirstPage();
+		});
+		observer.observe(container);
 
 		return () => {
 			disposed = true;
+			observer.disconnect();
 			renderTask?.cancel();
 			void loadingTask?.destroy();
 		};

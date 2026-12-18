@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { Send, X } from '@lucide/svelte';
 	import { Dialog } from 'bits-ui';
@@ -14,15 +13,14 @@
 	type Props = {
 		document: FinancialDocument;
 		isFinanceManager: boolean;
+		onupdate: (document: FinancialDocument) => void;
+		ondelete: (id: number) => void;
 	};
 
-	let { document, isFinanceManager }: Props = $props();
-	let localDocument = $state<FinancialDocument | undefined>();
+	let { document, isFinanceManager, onupdate, ondelete }: Props = $props();
 	let editDialogOpen = $state(false);
-	let sendPending = $state(false);
+	let pending = $state<'send' | 'delete' | 'edit'>();
 	let deleteForm = $state<HTMLFormElement>();
-
-	const currentDocument = $derived(localDocument ?? document);
 
 	const legacyReadyStatuses = new Set<FinancialDocumentStatus>(['uploaded', 'in_review']);
 	const hiddenStatusOptions = new Set<FinancialDocumentStatus>(['uploaded', 'in_review']);
@@ -37,101 +35,97 @@
 		'ready_to_send'
 	]);
 	const displayStatus = $derived(
-		legacyReadyStatuses.has(currentDocument.status) ? 'ready_to_send' : currentDocument.status
+		legacyReadyStatuses.has(document.status) ? 'ready_to_send' : document.status
 	);
 
 	const handoff = $derived.by(() => {
-		const { status } = currentDocument;
+		const { status } = document;
 		if (status === 'send_failed') return { action: 'retry', label: 'Reîncearcă trimiterea' };
 		if (status === 'sent') return { action: 'resend', label: 'Retrimite la contabilitate' };
 		if (manuallySendableStatuses.has(status))
 			return { action: 'send', label: 'Trimite la contabilitate' };
 	});
-	const fileHref = $derived(resolve(`/finance/documents/${currentDocument.id}/file`));
+	const fileHref = $derived(resolve(`/finance/documents/${document.id}/file`));
 
 	type DocumentActionPayload = {
 		message?: string;
 		document?: FinancialDocument;
 	};
 
-	const confirmDelete = (event: SubmitEvent) => {
-		if (!window.confirm(`Ștergi documentul "${currentDocument.originalFilename}"?`)) {
-			event.preventDefault();
-		}
-	};
+	const submitAction =
+		(
+			action: 'send' | 'delete' | 'edit'
+		): SubmitFunction<DocumentActionPayload, DocumentActionPayload> =>
+		({ cancel }) => {
+			if (pending) return cancel();
+			if (
+				action === 'delete' &&
+				!window.confirm(`Ștergi documentul "${document.originalFilename}"?`)
+			) {
+				return cancel();
+			}
+			pending = action;
+			return ({ result }) => {
+				pending = undefined;
+				if (result.type !== 'success') {
+					toast.error(
+						(result.type === 'failure' && result.data?.message) || 'Operațiunea nu a reușit.'
+					);
+					return;
+				}
 
-	const handleSendSubmit: SubmitFunction<DocumentActionPayload, DocumentActionPayload> = () => {
-		sendPending = true;
-
-		return async ({ result }) => {
-			sendPending = false;
-
-			if (result.type === 'success') {
-				const updatedDocument = result.data?.document;
-				if (updatedDocument) {
-					localDocument = updatedDocument;
-					if (updatedDocument.status === 'send_failed') {
-						toast.error(
-							updatedDocument.lastHandoffError ?? 'Trimiterea către contabilitate a eșuat.'
-						);
-						await invalidateAll();
+				if (action === 'delete') {
+					ondelete(document.id);
+				} else if (result.data?.document) {
+					const updated = result.data.document;
+					onupdate(updated);
+					editDialogOpen = false;
+					if (action === 'send' && updated.status === 'send_failed') {
+						toast.error(updated.lastHandoffError ?? 'Trimiterea către contabilitate a eșuat.');
 						return;
 					}
 				}
-
-				toast.success(result.data?.message ?? 'Documentul a fost trimis către contabilitate.');
-				await invalidateAll();
-				return;
-			}
-
-			if (result.type === 'failure') {
-				toast.error(result.data?.message ?? 'Trimiterea către contabilitate a eșuat.');
-				return;
-			}
-
-			toast.error('Trimiterea către contabilitate a eșuat.');
+				if (result.data?.message) toast.success(result.data.message);
+			};
 		};
-	};
 </script>
 
 <article class="document-row" class:manager={isFinanceManager}>
 	<DocumentPreview
-		documentId={currentDocument.id}
-		filename={currentDocument.originalFilename}
-		contentType={currentDocument.contentType}
+		documentId={document.id}
+		filename={document.originalFilename}
+		contentType={document.contentType}
 		compact
 		dense
 	/>
 
 	<div class="document-main">
 		<div class="document-title-line">
-			<h3>{currentDocument.originalFilename}</h3>
+			<h3>{document.originalFilename}</h3>
 			<span class={`status ${displayStatus}`}>{financialStatusLabels[displayStatus]}</span>
 		</div>
 
 		<div class="meta-grid">
-			<span>{formatDateTime(currentDocument.createdAt)}</span>
-			<span>{formatBytes(currentDocument.fileSize)}</span>
-			<span>{currentDocument.uploaderName}</span>
-			{#if currentDocument.activityId && currentDocument.activityTitle}
-				<a href={resolve(`/activities/${currentDocument.activityId}`)}
-					>{currentDocument.activityTitle}</a
-				>
-			{:else if currentDocument.activityName}
-				<span>{currentDocument.activityName}</span>
+			<span>{formatDateTime(document.createdAt)}</span>
+			<span>{formatBytes(document.fileSize)}</span>
+			<span>{document.uploaderName}</span>
+			{#if document.activityId && document.activityTitle}
+				<a href={resolve(`/activities/${document.activityId}`)}>{document.activityTitle}</a>
+			{:else if document.activityName}
+				<span>{document.activityName}</span>
 			{/if}
 		</div>
 
-		{#if currentDocument.notes || currentDocument.reviewerNotes || currentDocument.lastHandoffError}
+		{#if document.notes || document.reviewerNotes || document.lastHandoffError}
 			<div class="feedback-stack">
-				{#if currentDocument.notes}
-					<p class="notes">{currentDocument.notes}</p>
+				{#if document.notes}
+					<p class="notes">{document.notes}</p>
 				{/if}
-				{#if currentDocument.reviewerNotes}
-					<p class="reviewer-notes">{currentDocument.reviewerNotes}</p>
+				{#if document.reviewerNotes}
+					<p class="reviewer-notes">{document.reviewerNotes}</p>
 				{/if}
-				{#if currentDocument.lastHandoffError}
-					<p class="handoff-error">{currentDocument.lastHandoffError}</p>
+				{#if document.lastHandoffError}
+					<p class="handoff-error">{document.lastHandoffError}</p>
 				{/if}
 			</div>
 		{/if}
@@ -139,24 +133,29 @@
 
 	<div class="actions-area" aria-label="Acțiuni document">
 		{#if isFinanceManager}
-			{#if handoff}
-				<form method="POST" action="?/sendDocument" use:enhance={handleSendSubmit}>
-					<input type="hidden" name="documentId" value={currentDocument.id} />
+			{#if pending === 'delete'}<span role="status">Se șterge…</span>{:else if handoff}
+				<form method="POST" action="?/sendDocument" use:enhance={submitAction('send')}>
+					<input type="hidden" name="documentId" value={document.id} />
 					<input type="hidden" name="handoffAction" value={handoff.action} />
-					<button class="handoff-action" type="submit" disabled={sendPending}>
+					<button class="handoff-action" type="submit" disabled={!!pending}>
 						<Send size={16} aria-hidden="true" />
-						{sendPending ? 'Se trimite…' : handoff.label}
+						{pending === 'send' ? 'Se trimite…' : handoff.label}
 					</button>
 				</form>
 			{/if}
 			<ActionMenu
-				label={`Acțiuni pentru ${currentDocument.originalFilename}`}
+				label={`Acțiuni pentru ${document.originalFilename}`}
 				items={[
-					{ label: 'Editează documentul', action: () => (editDialogOpen = true) },
+					{
+						label: 'Editează documentul',
+						disabled: !!pending,
+						action: () => (editDialogOpen = true)
+					},
 					{ label: 'Descarcă documentul', action: () => window.location.assign(fileHref) },
 					{
 						label: 'Șterge documentul',
 						destructive: true,
+						disabled: !!pending,
 						action: () => deleteForm?.requestSubmit()
 					}
 				]}
@@ -166,9 +165,9 @@
 				bind:this={deleteForm}
 				method="POST"
 				action="?/deleteDocument"
-				onsubmit={confirmDelete}
+				use:enhance={submitAction('delete')}
 			>
-				<input type="hidden" name="documentId" value={currentDocument.id} />
+				<input type="hidden" name="documentId" value={document.id} />
 			</form>
 		{:else}
 			<a href={fileHref}>Descarcă documentul</a>
@@ -185,7 +184,7 @@
 					<div>
 						<Dialog.Title class="dialog-title">Editează documentul</Dialog.Title>
 						<Dialog.Description class="dialog-description">
-							{currentDocument.originalFilename}
+							{document.originalFilename}
 						</Dialog.Description>
 					</div>
 					<Dialog.Close class="dialog-icon-button" aria-label="Închide dialogul">
@@ -193,8 +192,13 @@
 					</Dialog.Close>
 				</div>
 
-				<form class="dialog-form" method="POST" action="?/updateStatus">
-					<input type="hidden" name="documentId" value={currentDocument.id} />
+				<form
+					class="dialog-form"
+					method="POST"
+					action="?/updateStatus"
+					use:enhance={submitAction('edit')}
+				>
+					<input type="hidden" name="documentId" value={document.id} />
 					<label>
 						<span>Stare</span>
 						<select name="status">
@@ -205,12 +209,14 @@
 					</label>
 					<label>
 						<span>Observații</span>
-						<textarea name="reviewerNotes" rows="4">{currentDocument.reviewerNotes ?? ''}</textarea>
+						<textarea name="reviewerNotes" rows="4">{document.reviewerNotes ?? ''}</textarea>
 					</label>
 
 					<div class="dialog-actions">
 						<Dialog.Close class="secondary-action" type="button">Anulează</Dialog.Close>
-						<button class="primary-action" type="submit">Salvează</button>
+						<button class="primary-action" type="submit" disabled={!!pending}
+							>{pending === 'edit' ? 'Se salvează…' : 'Salvează'}</button
+						>
 					</div>
 				</form>
 			</Dialog.Content>

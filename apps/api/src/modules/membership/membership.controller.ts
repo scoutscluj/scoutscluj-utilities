@@ -18,6 +18,7 @@ import { AuthGuard } from '../auth/guards/auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { MembershipService } from './membership.service';
+import { OrgoNationalWorker } from './orgo-national-worker.service';
 import { PaymentCallbacksService } from './payment-callbacks.service';
 
 @Controller('membership')
@@ -30,6 +31,7 @@ export class MembershipController {
   constructor(
     private readonly membership: MembershipService,
     @Optional() private readonly callbacks?: PaymentCallbacksService,
+    @Optional() private readonly nationalWorker?: OrgoNationalWorker,
   ) {}
 
   private rateLimit(request: Request) {
@@ -338,7 +340,6 @@ export class MembershipController {
 
   @UseGuards(AuthGuard)
   @Post('national-direct')
-  @UseGuards(AuthGuard)
   directNational(
     @CurrentUser() user: AuthenticatedUser,
     @Body() body: unknown,
@@ -346,9 +347,13 @@ export class MembershipController {
     return this.membership.directNational(user, body);
   }
 
+  @UseGuards(AuthGuard)
   @Post('national-batches')
-  batch(@CurrentUser() user: AuthenticatedUser, @Body() body: unknown) {
-    return this.membership.nationalBatch(user, body);
+  async batch(@CurrentUser() user: AuthenticatedUser, @Body() body: unknown) {
+    const batch = await this.membership.nationalBatch(user, body);
+    // The transaction has committed. The periodic worker also recovers interrupted runs.
+    void this.nationalWorker?.run();
+    return batch;
   }
 
   @UseGuards(AuthGuard)

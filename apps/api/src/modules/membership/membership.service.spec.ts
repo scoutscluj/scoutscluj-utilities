@@ -1,3 +1,6 @@
+jest.mock('./orgo-national-worker.service', () => ({
+  OrgoNationalWorker: class {},
+}));
 jest.mock('./orgo-national.service', () => ({ OrgoNationalService: class {} }));
 jest.mock('../members/members.service', () => ({ MembersService: class {} }));
 jest.mock('./entities/admission-allocation.entity', () => ({
@@ -5,6 +8,8 @@ jest.mock('./entities/admission-allocation.entity', () => ({
 }));
 jest.mock('../members/entities/member.entity', () => ({
   ScoutMember: 'member',
+  ScoutUnit: 'unit',
+  MemberFamilyLink: 'family-link',
   MemberSync: 'member-sync',
 }));
 jest.mock('../auth/guards/auth.guard', () => ({
@@ -19,6 +24,9 @@ jest.mock('@mikro-orm/core', () => ({
   RequestContext: { create: (_em: unknown, fn: () => unknown) => fn() },
 }));
 jest.mock('../members/member-collection', () => ({
+  ...jest.requireActual<typeof import('../members/member-collection')>(
+    '../members/member-collection',
+  ),
   collectionAllowed: jest.fn().mockResolvedValue(true),
 }));
 jest.mock('./orgo-roster.service', () => ({ OrgoRosterService: class {} }));
@@ -50,6 +58,9 @@ import { raw } from 'express';
 import request from 'supertest';
 import type { Server } from 'node:http';
 import { MembershipController } from './membership.controller';
+import type { ExecutionContext } from '@nestjs/common';
+import { AuthGuard } from '../auth/guards/auth.guard';
+import { OrgoNationalWorker } from './orgo-national-worker.service';
 import type { NetopiaConfiguration } from './payment-provider';
 import { MembershipService } from './membership.service';
 import type { NationalResult } from './orgo-national.service';
@@ -1616,6 +1627,30 @@ describe('membership service rules', () => {
     });
   });
 
+  it('uses the saved primary structure and unit in finance, even when the name suggests a different structure', async () => {
+    const f = await setup();
+    f.rows.push(
+      { table: 'unit', id: 'u', structureId: 'floresti', name: 'Temerari' },
+      {
+        table: 'member',
+        id: 'm',
+        name: 'Test Member',
+        orgoId: 36805,
+        unitId: 'u',
+        structureId: 'floresti',
+        status: 'active',
+      },
+    );
+    const dashboard = await f.service.dashboard(f.staff);
+    expect(
+      dashboard.obligations.find((o) => o.id === f.obligation.id),
+    ).toMatchObject({
+      structureId: 'floresti',
+      unitName: 'Temerari',
+      collectionEnabled: true,
+    });
+  });
+
   it('allocates one receipt across members without spending it twice', async () => {
     const f = await setup();
     const second = await f.service.createObligation(f.staff, {
@@ -1652,17 +1687,70 @@ describe('membership service rules', () => {
         note: 'Overdraw',
       }),
     ).rejects.toThrow('Alocarea depășește');
-    const batch = await f.service.nationalBatch(f.staff, {
+    const selection = {
       obligationIds: [f.obligation.id, second.id],
-      transferredOn: '2026-09-22',
-      reference: 'national-1',
-      note: 'Transferred',
+      expectedTotalBani: 22500,
+    };
+    await expect(
+      f.service.nationalBatch(f.staff, {
+        ...selection,
+        expectedTotalBani: 15000,
+      }),
+    ).rejects.toThrow('s-a schimbat');
+    second.nationalDirectBani = 2500;
+    await expect(f.service.nationalBatch(f.staff, selection)).rejects.toThrow(
+      'achitat direct',
+    );
+    second.nationalDirectBani = 0;
+    expect(f.rows.filter((r) => r.table === 'item')).toHaveLength(0);
+    const worker = { run: jest.fn() };
+    const module = await Test.createTestingModule({
+      controllers: [MembershipController],
+      providers: [
+        { provide: MembershipService, useValue: f.service },
+        { provide: OrgoNationalWorker, useValue: worker },
+      ],
+    })
+      .overrideGuard(AuthGuard)
+      .useValue({
+        canActivate(context: ExecutionContext) {
+          const req = context
+            .switchToHttp()
+            .getRequest<{ headers: { cookie?: string }; user?: CurrentUser }>();
+          if (!req.headers.cookie) throw new UnauthorizedException();
+          req.user = f.staff;
+          return true;
+        },
+      })
+      .compile();
+    const app: INestApplication<Server> = module.createNestApplication({
+      logger: false,
     });
-    expect(batch.totalBani).toBe(22500);
+    await app.init();
+    try {
+      const path = '/membership/national-batches';
+      await request(app.getHttpServer()).post(path).send(selection).expect(401);
+      expect(worker.run).not.toHaveBeenCalled();
+      const response = await request(app.getHttpServer())
+        .post(path)
+        .set('Cookie', 'scoutscluj_session=synthetic')
+        .send({
+          ...selection,
+          transferredOn: '2026-09-22',
+          reference: 'national-1',
+          note: 'Transferred',
+        })
+        .expect(201);
+      expect(response.body).toMatchObject({ totalBani: 22500 });
+    } finally {
+      await app.close();
+    }
+    expect(worker.run).toHaveBeenCalledTimes(1);
+    expect(f.rows.filter((r) => r.table === 'item')).toHaveLength(2);
     expect(
       f.rows
         .filter((r) => r.table === 'item')
-        .every((r) => r.orgoState === 'queued'),
+        .every((r) => r.orgoState === 'queued' && r.orgoActorId === f.staff.id),
     ).toBe(true);
     await expect(
       f.service.nationalBatch(f.staff, {

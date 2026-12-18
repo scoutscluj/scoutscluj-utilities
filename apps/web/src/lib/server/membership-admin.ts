@@ -101,6 +101,7 @@ export const membershipAdminActions: Actions = {
 		else if (action === 'batch') {
 			path = 'national-batches';
 			body.obligationIds = form.getAll('obligationIds');
+			body.expectedTotalBani = Number(form.get('expectedTotalBani'));
 		} else if (action === 'retryOrgo') {
 			path = `national-items/${encodeURIComponent(String(form.get('id')))}/retry`;
 			body.verifiedNotRecorded = form.get('verifiedNotRecorded') === 'on';

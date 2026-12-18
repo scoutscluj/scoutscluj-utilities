@@ -1,7 +1,11 @@
 <script lang="ts">
-	import type { Activity, ActivityType } from './+page.server';
+	import { enhance } from '$app/forms';
+	import type { SubmitFunction } from '@sveltejs/kit';
+	import { toast } from 'svelte-sonner';
+	import type { Activity, ActivityType, FinancialDocument } from './+page.server';
 
 	type Props = {
+		onuploaded: (document: FinancialDocument) => void;
 		activities?: Activity[];
 		handoffMode: 'review_first' | 'direct_to_keez';
 		showHeader?: boolean;
@@ -10,12 +14,38 @@
 	};
 
 	let {
+		onuploaded,
 		activities = [],
 		handoffMode,
 		showHeader = true,
 		fixedActivityId,
 		fixedActivityLabel
 	}: Props = $props();
+
+	let pending = $state(false);
+	let uploadError = $state('');
+	const upload: SubmitFunction<
+		{ document: FinancialDocument; message: string },
+		{ message: string }
+	> = ({ cancel }) => {
+		if (pending) return cancel();
+		pending = true;
+		uploadError = '';
+		return ({ result }) => {
+			pending = false;
+			if (result.type === 'success' && result.data?.document) {
+				const { document, message } = result.data;
+				onuploaded(document);
+				if (document.status === 'send_failed') {
+					toast.error(document.lastHandoffError ?? 'Document încărcat, dar trimiterea a eșuat.');
+				} else {
+					toast.success(message);
+				}
+				return;
+			}
+			uploadError = (result.type === 'failure' && result.data?.message) || 'Încărcarea a eșuat.';
+		};
+	};
 
 	const activityTypeLabels: Record<ActivityType, string> = {
 		camp: 'Camp',
@@ -27,7 +57,13 @@
 	};
 </script>
 
-<form class="upload-form" method="POST" action="?/upload" enctype="multipart/form-data">
+<form
+	class="upload-form"
+	method="POST"
+	action="?/upload"
+	enctype="multipart/form-data"
+	use:enhance={upload}
+>
 	{#if showHeader}
 		<div>
 			<p class="panel-title">Încărcare document</p>
@@ -71,7 +107,10 @@
 		<textarea name="notes" rows="4" placeholder="Opțional"></textarea>
 	</label>
 
-	<button type="submit">Trimite documentul</button>
+	{#if uploadError}
+		<p role="alert">{uploadError}</p>
+	{/if}
+	<button type="submit" disabled={pending}>{pending ? 'Se încarcă…' : 'Trimite documentul'}</button>
 </form>
 
 <style>

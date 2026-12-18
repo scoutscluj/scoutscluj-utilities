@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 test.beforeEach(async ({ page, request }) => {
 	await request.post('http://127.0.0.1:3015/test/reset');
@@ -10,6 +11,78 @@ test.beforeEach(async ({ page, request }) => {
 		}
 	]);
 });
+
+test('finance structures filter totals and export all arrears by unit', async ({ page }) => {
+	await page.goto('/admin/finance/membership');
+	await page.getByRole('combobox', { name: 'Structură' }).selectOption('floresti');
+	await expect(page.getByRole('progressbar')).toHaveAttribute('value', '33');
+	await expect(page.locator('.member-ledger tbody tr')).toHaveCount(1);
+	await expect(page.locator('.member-ledger')).toContainText('Lupișori');
+	await page.getByLabel('Caută nume sau ID').fill('absent');
+	const download = page.waitForEvent('download');
+	await page.getByRole('button', { name: /Exportă restanțele/ }).click();
+	const csv = await readFile(await (await download).path(), 'utf8');
+	expect(csv).toContain('"Florești";"Lupișori";"Andrei Ionescu"');
+	expect(csv).toContain('"205,00"');
+	expect(csv).not.toContain('Maria');
+});
+
+test('finance structures select across pages and clear the batch on period change', async ({
+	page,
+	request
+}) => {
+	await request.post('http://127.0.0.1:3015/test/national-pages');
+	await page.goto('/admin/finance/transfers');
+	await page.getByRole('button', { name: /Selectează toți eligibilii/ }).click();
+	const ids = page.locator('input[name=obligationIds]');
+	await expect(ids).toHaveCount(27);
+	await page.getByRole('button', { name: 'Pagina următoare' }).click();
+	await page.getByRole('checkbox', { name: 'Include Membru 26', exact: true }).uncheck();
+	await expect(ids).toHaveCount(26);
+	await page.getByRole('button', { name: 'Pagina anterioară' }).click();
+	await expect(page.getByRole('checkbox', { name: 'Include Ana Popescu' })).toBeChecked();
+	await page.getByRole('combobox', { name: 'Perioadă' }).selectOption({ index: 1 });
+	await expect(ids).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Confirmă transferul național' })).toBeDisabled();
+});
+
+for (const width of [390, 1280]) {
+	test(`finance structures combine a national transfer across filters at ${width}px`, async ({
+		page,
+		request
+	}, info) => {
+		await request.post('http://127.0.0.1:3015/test/national-selection');
+		await page.setViewportSize({ width, height: 900 });
+		await page.goto('/admin/finance/transfers');
+		const summary = page.getByRole('group', { name: 'De transferat la național' });
+		await expect(summary.locator('strong')).toHaveText([/150,00/, /150,00/, /300,00/]);
+		await expect(page.getByRole('checkbox', { name: /Include Maria/ })).toHaveCount(0);
+		if (width === 390) await page.getByRole('button', { name: 'Filtre', exact: true }).click();
+		const structure = page.getByRole('combobox', { name: 'Structură' });
+		await structure.selectOption('floresti');
+		await page.getByRole('button', { name: /Selectează toți eligibilii/ }).click();
+		await expect(summary.locator('small').last()).toContainText('300,00');
+		await page.getByRole('checkbox', { name: /Include Andrei/ }).uncheck();
+		await structure.selectOption('cluj');
+		await expect(page.getByRole('checkbox', { name: /Include Ana/ })).toBeChecked();
+		await expect(summary.locator('small').last()).toContainText('150,00');
+		await expect(page.locator('input[name=obligationIds]')).toHaveCount(1);
+		await page.screenshot({ path: info.outputPath('national.png'), fullPage: true });
+		expect(
+			await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+		).toBeLessThanOrEqual(1);
+		await page.getByPlaceholder('zz.ll.aaaa').fill('20.10.2026');
+		await page.getByLabel('Referință bancară').fill('OP-12');
+		await page.getByLabel('Detalii transfer').fill('Transfer test');
+		await page.getByRole('button', { name: 'Confirmă transferul național' }).click();
+		await expect(page.getByText(/Transferul a fost înregistrat/)).toBeVisible();
+		const submissions = await (await request.get('http://127.0.0.1:3015/test/submissions')).json();
+		expect(submissions.at(-1)).toMatchObject({
+			obligationIds: ['33333333-3333-4333-8333-333333333333'],
+			expectedTotalBani: 15000
+		});
+	});
+}
 
 test('review dialog accepts Fam 1 and updates the member without another receipt', async ({
 	page,
@@ -94,11 +167,15 @@ test('period progress survives filtering and payment tooltips open with keyboard
 	const progress = page.getByRole('progressbar');
 	await expect(progress).toHaveAttribute('value', '53');
 	await page.getByRole('searchbox', { name: 'Caută nume sau ID' }).fill('Ana');
-	await expect(page.getByRole('cell', { name: /^Ana Popescu ID Orgo/ })).toBeVisible();
-	await expect(page.getByRole('cell', { name: /^Andrei Ionescu ID Orgo/ })).not.toBeVisible();
+	await expect(
+		page.getByRole('cell', { name: /^Ana Popescu Cluj · Temerari ID Orgo/ })
+	).toBeVisible();
+	await expect(page.getByRole('cell', { name: /^Andrei Ionescu/ })).not.toBeVisible();
 	await expect(progress).toHaveAttribute('value', '53');
 	await page.keyboard.press('Tab');
 	await expect(page.getByRole('combobox', { name: /^Perioadă/ })).toBeFocused();
+	await page.keyboard.press('Tab');
+	await expect(page.getByRole('combobox', { name: 'Structură' })).toBeFocused();
 	await page.keyboard.press('Tab');
 	await expect(page.getByRole('combobox', { name: 'Starea cotizației' })).toBeFocused();
 	await page.keyboard.press('Tab');

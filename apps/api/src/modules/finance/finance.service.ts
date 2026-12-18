@@ -48,6 +48,8 @@ const LEGACY_READY_STATUSES = new Set<FinancialDocumentStatus>([
   FinancialDocumentStatus.InReview,
 ]);
 
+type DocumentMetadata = Omit<FinancialDocument, 'fileData' | symbol>;
+
 type FinancialDocumentFile = {
   originalFilename: string;
   contentType: string;
@@ -169,6 +171,7 @@ export class FinanceService {
     const documents = await this.documentsRepository.find(
       activityId ? { activityId } : {},
       {
+        exclude: ['fileData'],
         orderBy: { createdAt: 'desc' },
       },
     );
@@ -184,6 +187,7 @@ export class FinanceService {
     const documents = await this.documentsRepository.find(
       { activityId },
       {
+        exclude: ['fileData'],
         orderBy: { createdAt: 'desc' },
       },
     );
@@ -236,7 +240,10 @@ export class FinanceService {
       throw new ForbiddenException('Nu ai acces la documentele financiare.');
     }
 
-    const document = await this.documentsRepository.findOne({ id: documentId });
+    const document = await this.documentsRepository.findOne(
+      { id: documentId },
+      { exclude: ['fileData'] },
+    );
     if (!document) {
       throw new NotFoundException('Documentul financiar nu există.');
     }
@@ -275,7 +282,10 @@ export class FinanceService {
       throw new BadRequestException('Starea documentului nu este validă.');
     }
 
-    const document = await this.documentsRepository.findOne({ id: documentId });
+    const document = await this.documentsRepository.findOne(
+      { id: documentId },
+      { exclude: ['fileData'] },
+    );
     if (!document) {
       throw new NotFoundException('Documentul financiar nu există.');
     }
@@ -456,7 +466,9 @@ export class FinanceService {
       throw new ForbiddenException('Nu ai acces la statisticile financiare.');
     }
 
-    const documents = await this.documentsRepository.findAll();
+    const documents = await this.documentsRepository.findAll({
+      fields: ['activityId', 'status'],
+    });
     const openDocuments = documents.filter(
       (document) => !TERMINAL_STATUSES.has(String(document.status)),
     ).length;
@@ -519,11 +531,14 @@ export class FinanceService {
   }
 
   private async findSentDuplicate(document: FinancialDocument) {
-    return this.documentsRepository.findOne({
-      checksumSha256: document.checksumSha256,
-      status: FinancialDocumentStatus.Sent,
-      id: { $ne: document.id },
-    });
+    return this.documentsRepository.findOne(
+      {
+        checksumSha256: document.checksumSha256,
+        status: FinancialDocumentStatus.Sent,
+        id: { $ne: document.id },
+      },
+      { fields: ['id'] },
+    );
   }
 
   private async submitDocumentHandoff(
@@ -800,7 +815,7 @@ export class FinanceService {
 
   private async filterVisibleDocuments(
     user: CurrentUser,
-    documents: FinancialDocument[],
+    documents: DocumentMetadata[],
   ) {
     if (this.canManageFinance(user)) {
       return documents;
@@ -900,7 +915,7 @@ export class FinanceService {
   }
 
   private async serializeDocuments(
-    documents: FinancialDocument[],
+    documents: DocumentMetadata[],
   ): Promise<FinancialDocumentDto[]> {
     const uploaderNames = await this.getUserNames(
       documents.map((document) => document.uploaderId),

@@ -275,9 +275,10 @@ export class ActivitiesService {
       return summaries;
     }
 
-    const documents = await this.documentsRepository.find({
-      activityId: { $in: activityIds },
-    });
+    const documents = await this.documentsRepository.find(
+      { activityId: { $in: activityIds } },
+      { fields: ['activityId', 'uploaderId', 'status'] },
+    );
     const coordinatedActivityIds = new Set(
       user
         ? activities

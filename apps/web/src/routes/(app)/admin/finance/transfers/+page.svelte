@@ -40,8 +40,8 @@
 		<summary>Cum funcționează transferurile</summary>
 		<p>
 			Transferul de bani se face din contul bancar al asociației. După înregistrarea sa aici,
-			sistemul verifică și marchează automat perioada cotizației în ORGO, separat pentru fiecare
-			membru. <a href={resolve('/admin/finance/guide#transferuri')}>Vezi pașii în ghid</a>.
+			sistemul verifică și marchează automat cotizația în ORGO pentru fiecare membru selectat.
+			<a href={resolve('/admin/finance/guide#transferuri')}>Vezi pașii în ghid</a>.
 		</p>
 	</details>
 	{#if ledger.orgoIntegration !== 'configured'}<p class="notice">

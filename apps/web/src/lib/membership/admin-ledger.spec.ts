@@ -1,6 +1,90 @@
 import { describe, expect, it } from 'vitest';
-import { membershipProgress, unallocatedAmount, admissionPaidInPeriod } from './admin-ledger';
+import {
+	arrearsCsv,
+	nationalCandidates,
+	nationalTotals,
+	outstandingMembers,
+	periodMembers,
+	membershipProgress,
+	unallocatedAmount,
+	admissionPaidInPeriod
+} from './admin-ledger';
 import type { Dashboard } from './types';
+
+describe('structure reporting', () => {
+	it('totals both structures across pages without counting partial Orgo credit or previous transfers', () => {
+		const d = structuredClone(ledger);
+		d.obligations[0].structureId = 'cluj';
+		for (let i = 0; i < 30; i++) {
+			const id = 'member-' + i;
+			d.obligations.push({
+				...d.obligations[0],
+				id,
+				orgoUserId: 100 + i,
+				structureId: 'floresti',
+				nationalBani: 7500
+			});
+			d.allocations.push({ ...d.allocations[0], id, obligationId: id });
+		}
+		const eligible = () => nationalCandidates(d, 'current');
+		expect(nationalTotals(eligible())).toEqual({
+			cluj: 15000,
+			floresti: 225000,
+			unknown: 0,
+			total: 240000
+		});
+		d.obligations[3].nationalDirectBani = 2500;
+		d.allocations[4].amountBani = 27500;
+		d.obligations[4].reviewState = 'national_overlap';
+		d.obligations[5].collectionEnabled = false;
+		d.nationalItems.push({
+			id: 'i',
+			batchId: 'b',
+			obligationId: d.obligations[6].id,
+			orgoState: 'queued',
+			amountBani: 7500
+		});
+		expect(eligible()).toHaveLength(27);
+		expect(nationalTotals(eligible()).floresti).toBe(195000);
+		expect(membershipProgress(d, 'current', 'cluj').members).toBe(1);
+		expect(membershipProgress(d, 'current', 'floresti').members).toBe(29);
+	});
+
+	it('exports open balances by primary structure and unit, escaping names and flagging reviews', () => {
+		const d = structuredClone(ledger);
+		const partial = d.obligations[1];
+		Object.assign(partial, {
+			structureId: 'floresti',
+			unitName: 'Temerari',
+			nationalDirectBani: 5000
+		});
+		d.obligations.push(
+			{
+				...partial,
+				id: 'unpaid',
+				memberName: '=Formula',
+				structureId: 'cluj',
+				unitName: 'Seniori',
+				nationalDirectBani: 0
+			},
+			{
+				...partial,
+				id: 'review',
+				memberName: 'Ioan',
+				unitName: 'Lupișori',
+				reviewState: 'national_overlap'
+			},
+			{ ...partial, id: 'withdrawn', memberName: 'Retras', collectionEnabled: false }
+		);
+		const rows = outstandingMembers(d, periodMembers(d, 'current', 'all'));
+		const csv = arrearsCsv(d, rows).split('\r\n');
+		expect(rows).toHaveLength(3);
+		expect(csv[1]).toContain('"Cluj";"Seniori";"\'=Formula"');
+		expect(csv[2]).toContain('"Florești";"Lupișori";"Ioan"');
+		expect(csv[2]).toContain('De verificat');
+		expect(csv[3]).toContain('"Parțial";"300,00";"150,00";"150,00"');
+	});
+});
 
 const ledger: Dashboard = {
 	periods: [],

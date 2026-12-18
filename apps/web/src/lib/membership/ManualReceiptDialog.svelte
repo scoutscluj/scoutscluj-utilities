@@ -21,6 +21,18 @@
 	const remaining = $derived(
 		obligation ? Math.max(0, obligation.totalBani - allocatedAmount(ledger, obligation.id)) : null
 	);
+	const period = $derived(ledger.periods.find((p) => p.id === obligation?.periodId));
+	const price = $derived(obligation && period?.prices?.[obligation.plan]);
+	const canAcceptBase = $derived(
+		method === 'bank' &&
+			obligation &&
+			!obligation.reviewState &&
+			period?.active &&
+			remaining === obligation.totalBani &&
+			price?.totalBani === remaining &&
+			price.baseBani === remaining - 500 &&
+			Math.round(Number(amount) * 100) === price.baseBani
+	);
 	$effect(() => {
 		if (open) {
 			periodId =
@@ -171,6 +183,12 @@
 							></textarea></label
 						>
 					</div>
+					{#if canAcceptBase}
+						<label class="accept-base">
+							<input type="checkbox" name="acceptBase" /> Accept suma de bază ca plată integrală și elimin
+							diferența de 5 lei doar pentru această cotizație.
+						</label>
+					{/if}
 				</fieldset>
 				{#if errorMessage}<p class="form-error" role="alert">{errorMessage}</p>{/if}
 				<p class="form-hint">
@@ -195,6 +213,18 @@
 </Dialog.Root>
 
 <style>
+	.accept-base {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		margin-block: 12px;
+	}
+	.accept-base input[type='checkbox'] {
+		flex: none;
+		width: 20px;
+		height: 20px;
+		min-height: 0;
+	}
 	:global(.receipt-dialog-overlay) {
 		position: fixed;
 		inset: 0;

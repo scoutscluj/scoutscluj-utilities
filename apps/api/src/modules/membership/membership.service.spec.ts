@@ -2947,6 +2947,119 @@ describe('independent national credit and scoped manual receipts', () => {
     },
   );
 
+  const withPublishedFee = async () => {
+    const f = await setup();
+    await f.service.configureProcessingFee(f.staff, {
+      provider: 'netopia',
+      percentageBasisPoints: 119,
+      fixedBani: 30,
+    });
+    expect(f.obligation.totalBani).toBe(30500);
+    return f;
+  };
+
+  it.each([false, true])(
+    'retains the published total when manual and verified national payments exactly cover it (existing overlap: %s)',
+    async (overlap) => {
+      const f = await withPublishedFee();
+      await f.service.bankReceipt(f.staff, receipt(f, 15500));
+      if (overlap) {
+        f.obligation.reviewState = 'national_overlap';
+        f.obligation.reviewReason = 'Previous check';
+      }
+      for (let i = 0; i < 2; i++)
+        await f.service.refreshNational(f.staff, {
+          obligationId: f.obligation.id,
+        });
+      expect(f.obligation.nationalDirectBani).toBe(15000);
+      expect(f.obligation.reviewState).toBeFalsy();
+      expect(f.obligation.reviewReason).toBeFalsy();
+      await f.service.synchronizeRoster(f.staff, 'initialization');
+      expect(f.obligation.totalBani).toBe(30500);
+      expect(
+        f.rows.filter((r) => r.table === 'allocation').map((r) => r.amountBani),
+      ).toEqual([15500]);
+      expect(
+        f.rows.filter((r) => r.action === 'membership.national.imported'),
+      ).toHaveLength(1);
+      await expect(
+        f.service.guestLookup({ identifier: 'AT36805' }),
+      ).resolves.toMatchObject({ paid: true, amountBani: 0 });
+    },
+  );
+
+  it.each(['review', 'checkout', 'transfer', 'disputed', 'partial'])(
+    'does not automatically resolve a published match with %s evidence',
+    async (kind) => {
+      const f = await withPublishedFee();
+      await f.service.bankReceipt(
+        f.staff,
+        receipt(f, kind === 'partial' ? 20500 : 15500),
+      );
+      if (kind === 'review') f.obligation.reviewState = 'orgo_review';
+      if (kind === 'disputed')
+        f.rows.find((r) => r.table === 'receipt')!.reviewRequired = true;
+      if (kind === 'partial')
+        f.nationalCheck.mockResolvedValue({
+          state: 'partially_paid',
+          paidBani: 10000,
+          message: 'Partial',
+        });
+      if (kind === 'transfer' || kind === 'checkout')
+        f.rows.push({
+          id: randomUUID(),
+          table: kind === 'transfer' ? 'item' : 'checkout',
+          obligationId: f.obligation.id,
+          state: 'pending',
+          orgoState: 'queued',
+        });
+      await f.service.refreshNational(f.staff, {
+        obligationId: f.obligation.id,
+      });
+      expect(f.obligation.nationalDirectBani ?? 0).toBe(0);
+      expect(f.obligation.reviewState).toBe(
+        kind === 'review' ? 'orgo_review' : 'national_overlap',
+      );
+    },
+  );
+
+  it.each([15501, 15499])(
+    'keeps unmatched manual payments under review (%i)',
+    async (paid) => {
+      const f = await withPublishedFee();
+      await f.service.bankReceipt(f.staff, receipt(f, paid));
+      await f.service.refreshNational(f.staff, {
+        obligationId: f.obligation.id,
+      });
+      expect(f.obligation.reviewState).toBe('national_overlap');
+      expect(f.obligation.nationalDirectBani ?? 0).toBe(0);
+    },
+  );
+
+  it('only removes the exact processing difference on explicit staff confirmation and retains the bank amount', async () => {
+    const f = await withPublishedFee();
+    const body = { ...receipt(f, 30000), acceptBase: true };
+    await expect(f.service.bankReceipt(leader, body)).rejects.toThrow();
+    await expect(
+      f.service.bankReceipt(f.staff, { ...body, amountBani: 29999 }),
+    ).rejects.toThrow();
+    await f.service.bankReceipt(f.staff, body);
+    await f.service.synchronizeRoster(f.staff, 'initialization');
+    expect(f.obligation.totalBani).toBe(30000);
+    expect(
+      f.rows.filter((r) => r.table === 'receipt').map((r) => r.amountBani),
+    ).toEqual([30000]);
+    expect(
+      f.rows.find((r) => r.action === 'membership.bank.received')?.metadata,
+    ).toMatchObject({ previousTotalBani: 30500, amountBani: 30000 });
+  });
+
+  it('keeps the published total for ordinary bank receipts', async () => {
+    const f = await withPublishedFee();
+    await f.service.bankReceipt(f.staff, receipt(f, 30000));
+    expect(f.obligation.totalBani).toBe(30500);
+  });
+
   it('preserves a partial local payment when recognizing national credit', async () => {
     const f = await setup();
     await f.service.bankReceipt(f.staff, receipt(f, 5000));

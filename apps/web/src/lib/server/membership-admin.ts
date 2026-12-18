@@ -83,6 +83,7 @@ export const membershipAdminActions: Actions = {
 		else if (action === 'bank') {
 			path = 'bank-receipts';
 			body.amountBani = amount(form.get('amount'));
+			body.acceptBase = form.get('acceptBase') === 'on';
 		} else if (action === 'allocate') {
 			path = 'allocations';
 			body.amountBani = amount(form.get('amount'));

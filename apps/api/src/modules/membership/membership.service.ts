@@ -368,18 +368,31 @@ export class MembershipService {
           state: 'synced',
           message: 'Național confirmat prin transferul centrului.',
         };
-      const base = period.prices[plan(o.plan)].baseBani ?? o.totalBani;
+      const price = period.prices[plan(o.plan)];
+      const base = price.baseBani ?? o.totalBani;
       const centerPaid =
         (await this.balance(em, o.id)) - (o.nationalDirectBani ?? 0);
       const checkout = await em.findOne(Checkout, {
         obligationId,
         state: { $in: ['starting', 'pending', 'unknown'] },
       });
+      // Older manual receipts included the published processing difference.
+      // Only a full, verified complement may settle that exact published total.
+      const publishedMatch =
+        checked.state === 'synced' &&
+        o.totalBani === price.totalBani &&
+        o.nationalBani === price.nationalBani &&
+        o.totalBani - base === 500 &&
+        centerPaid + creditBani! === o.totalBani &&
+        (await this.hasCleanManualReceipts(em, obligationId));
+      const targetTotal = publishedMatch ? o.totalBani : base;
+      const resolvingOverlap =
+        publishedMatch && o.reviewState === 'national_overlap';
       if (
-        o.reviewState ||
+        (o.reviewState && !resolvingOverlap) ||
         items.length ||
         checkout ||
-        centerPaid > base - creditBani!
+        centerPaid > targetTotal - creditBani!
       ) {
         if (checkout) checkout.reviewRequired = true;
         if (!o.reviewState) {
@@ -391,7 +404,11 @@ export class MembershipService {
         await em.flush();
         return { state: 'review', message: o.reviewReason };
       }
-      o.totalBani = base;
+      if (resolvingOverlap) {
+        o.reviewState = null;
+        o.reviewReason = null;
+      }
+      o.totalBani = targetTotal;
       o.nationalDirectBani = creditBani!;
       o.nationalDirectEvidence = JSON.stringify({
         checkedAt: new Date().toISOString(),
@@ -403,10 +420,38 @@ export class MembershipService {
       this.audit(em, user?.id, 'national.imported', o.id, {
         nationalBani: creditBani,
         periodId: o.periodId,
+        ...(publishedMatch && { centerPaid, targetTotal, resolvingOverlap }),
       });
       await em.flush();
       return { state: checked.state, message: checked.message };
     });
+  }
+
+  private async hasCleanManualReceipts(
+    em: EntityManager,
+    obligationId: string,
+  ) {
+    const allocations = await em.find(Allocation, {
+      obligationId,
+      reversed: false,
+    });
+    const ids = [...new Set(allocations.map((a) => a.receiptId))];
+    if (!ids.length) return false;
+    const receipts = await em.find(
+      Receipt,
+      { id: { $in: ids } },
+      { refresh: true },
+    );
+    return (
+      receipts.length === ids.length &&
+      receipts.every(
+        (r) =>
+          (r.method === 'bank' || r.method === 'cash') &&
+          !r.checkoutId &&
+          !r.reviewRequired &&
+          !r.refundedBani,
+      )
+    );
   }
 
   async refreshMemberNational(user: CurrentUser, memberId: string) {
@@ -2309,14 +2354,22 @@ export class MembershipService {
       throw new BadRequestException('Alege transfer bancar sau numerar.');
     const obligationId = body.obligationId ? uuid(body.obligationId) : null;
     const scoped = !this.isFinancialStaff(user);
+    const acceptBase = body.acceptBase === true;
+    if (acceptBase && (scoped || method !== 'bank' || !obligationId))
+      throw new ForbiddenException();
     if (scoped && (!obligationId || body.allocations !== undefined))
       throw new ForbiddenException();
     return this.mutate(async (em) => {
       const period = await em.findOneOrFail(Period, { id: periodId });
+      let previousTotalBani: number | undefined;
       if (obligationId) {
-        const obligation = await em.findOneOrFail(Obligation, {
-          id: obligationId,
-        });
+        const obligation = await em.findOneOrFail(
+          Obligation,
+          {
+            id: obligationId,
+          },
+          { refresh: true },
+        );
         await this.feeAccess(em, user, obligation, true);
         if (
           scoped &&
@@ -2338,13 +2391,32 @@ export class MembershipService {
           );
         if (obligation.periodId !== periodId)
           throw new BadRequestException('Perioade diferite.');
-        if (
-          (await this.balance(em, obligationId)) + amountBani >
-          obligation.totalBani
-        )
+        const alreadyPaid = await this.balance(em, obligationId);
+        if (alreadyPaid + amountBani > obligation.totalBani)
           throw new BadRequestException(
             'Suma depășește restul de plată al membrului.',
           );
+        if (acceptBase) {
+          const price = period.prices[plan(obligation.plan)];
+          if (
+            !period.active ||
+            obligation.reviewState ||
+            alreadyPaid ||
+            price.baseBani !== amountBani ||
+            price.totalBani !== obligation.totalBani ||
+            obligation.totalBani - amountBani !== 500 ||
+            (await em.findOne(Item, { obligationId })) ||
+            (await em.findOne(Checkout, {
+              obligationId,
+              state: { $in: ['starting', 'pending', 'unknown'] },
+            }))
+          )
+            throw new ConflictException(
+              'Diferența de 5 lei nu poate fi eliminată. Verifică soldul, tariful și plățile în curs.',
+            );
+          previousTotalBani = obligation.totalBani;
+          obligation.totalBani = amountBani;
+        }
       }
       if (await em.findOne(Receipt, { method, reference }))
         throw new ConflictException('Referință de încasare deja înregistrată.');
@@ -2365,7 +2437,11 @@ export class MembershipService {
         user.id,
         method === 'cash' ? 'cash.received' : 'bank.received',
         receipt.id,
-        { amountBani, method },
+        {
+          amountBani,
+          method,
+          ...(previousTotalBani && { previousTotalBani, obligationId }),
+        },
       );
       if (obligationId) {
         const allocation = em.create(Allocation, {

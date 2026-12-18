@@ -8,6 +8,8 @@ export type Period = {
 	prices: Record<string, FeePlan>;
 };
 export type Obligation = {
+	structureId?: string | null;
+	unitName?: string | null;
 	feePlanSyncState?: string | null;
 	collectionEnabled?: boolean;
 	id: string;

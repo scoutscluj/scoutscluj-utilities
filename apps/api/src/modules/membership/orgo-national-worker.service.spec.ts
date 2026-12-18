@@ -45,6 +45,7 @@ function fixture(state = 'queued') {
     periodId: 'period-1',
     orgoUserId: 36805,
     totalBani: 30500,
+    nationalDirectBani: 0,
     reviewState: null as string | null,
   };
   const allocations = [{ receiptId: 'receipt-1', amountBani: 30500 }];
@@ -98,6 +99,13 @@ function fixture(state = 'queued') {
   };
 }
 describe('national ORGO persisted jobs', () => {
+  it('does not mark a member whose direct national credit appeared after confirmation', async () => {
+    const f = fixture();
+    f.obligation.nationalDirectBani = 2500;
+    await f.worker.run();
+    expect(f.item.orgoState).toBe('correction_required');
+    expect(f.synchronize).not.toHaveBeenCalled();
+  });
   it('confirms the item only after verified synchronization and does not process it twice', async () => {
     const f = fixture();
     await f.worker.run();

@@ -71,7 +71,7 @@ export function feeLabel(member: Member) {
 				? 'Parțial achitată'
 				: 'Neachitată';
 }
-function csvCell(value: string | number) {
+export function csvCell(value: string | number) {
 	const text = String(value);
 	const safe = /^[\s]*[=+@-]/.test(text) || /^[\t\r\n]/.test(text) ? `'${text}` : text;
 	return `"${safe.replaceAll('"', '""')}"`;

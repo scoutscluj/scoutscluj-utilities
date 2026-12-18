@@ -74,6 +74,7 @@ export class OrgoNationalWorker implements OnModuleInit, OnModuleDestroy {
           });
           let valid =
             !obligation.reviewState &&
+            !obligation.nationalDirectBani &&
             allocations.reduce((sum, a) => sum + a.amountBani, 0) >=
               obligation.totalBani;
           for (const allocation of allocations) {

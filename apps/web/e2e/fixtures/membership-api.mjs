@@ -55,6 +55,8 @@ const fixture = () => ({
 			orgoUserId: 36801,
 			cardId: 'AT36801',
 			memberName: 'Ana Popescu',
+			structureId: 'cluj',
+			unitName: 'Temerari',
 			plan: 'normal',
 			totalBani: 30500,
 			nationalBani: 15000
@@ -65,6 +67,8 @@ const fixture = () => ({
 			orgoUserId: 36802,
 			cardId: 'AT36802',
 			memberName: 'Andrei Ionescu',
+			structureId: 'floresti',
+			unitName: 'Lupișori',
 			plan: 'normal',
 			totalBani: 30500,
 			nationalBani: 15000
@@ -74,6 +78,8 @@ const fixture = () => ({
 			periodId: current,
 			orgoUserId: 36803,
 			memberName: 'Maria Dumitrescu',
+			structureId: 'cluj',
+			unitName: 'Exploratori',
 			plan: 'fam2',
 			totalBani: 15500,
 			nationalBani: 7500
@@ -794,6 +800,57 @@ createServer(async (req, res) => {
 		return respond(res, {});
 	}
 	if (req.url === '/api/membership/admin') return respond(res, ledger);
+	if (req.url === '/test/national-pages') {
+		for (let i = 1; i <= 26; i++) {
+			const member = {
+				...ledger.obligations[0],
+				id: randomUUID(),
+				orgoUserId: 40000 + i,
+				cardId: 'T' + i,
+				memberName: 'Membru ' + i
+			};
+			ledger.obligations.push(member);
+			const receiptId = randomUUID();
+			ledger.receipts.push({ ...ledger.receipts[0], id: receiptId });
+			ledger.allocations.push({
+				...ledger.allocations[0],
+				id: randomUUID(),
+				receiptId,
+				obligationId: member.id
+			});
+		}
+		return respond(res, {});
+	}
+	if (req.url === '/test/national-selection') {
+		ledger.orgoIntegration = 'configured';
+		ledger.obligations[2].nationalDirectBani = 7500;
+		ledger.allocations.push(
+			{
+				id: 'a3',
+				receiptId: 'r3',
+				obligationId: ledger.obligations[1].id,
+				amountBani: 20500,
+				reversed: false
+			},
+			{
+				id: 'a4',
+				receiptId: 'r3',
+				obligationId: ledger.obligations[2].id,
+				amountBani: 8000,
+				reversed: false
+			}
+		);
+		ledger.receipts.push({ ...ledger.receipts[0], id: 'r3', amountBani: 28500 });
+		ledger.checkouts = [];
+		return respond(res, {});
+	}
+	if (req.url === '/api/membership/national-batches') {
+		let raw = '';
+		for await (const chunk of req) raw += chunk;
+		const body = JSON.parse(raw);
+		submissions.push(body);
+		return respond(res, { success: true });
+	}
 	if (req.url?.startsWith('/test/review/')) {
 		const member = ledger.obligations[0];
 		member.reviewState = req.url.endsWith('/missing')

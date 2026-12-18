@@ -194,10 +194,16 @@
 	</section>
 	<section id="transferuri">
 		<h2>Transferuri naționale și ORGO</h2>
+		<p>
+			În Membri și cotizații, alege perioada și structura pentru a vedea totalurile și a exporta
+			restanțele pe unități. Fișierul CSV include toate paginile, indiferent de căutare sau starea
+			filtrată. Verifică separat rândurile marcate „De verificat”.
+		</p>
 		<ol>
 			<li>
-				În Transferuri naționale, selectează membrii cu cotizația încasată integral și fără cazuri
-				de verificat. Verifică suma națională totală.
+				Verifică sumele pentru Cluj și Florești. „Selectează toți eligibilii” include ambele
+				structuri și toate paginile perioadei. Debifează excepțiile și verifică totalul selectat.
+				Cotizațiile cu plăți naționale directe în Orgo, chiar și parțiale, sunt excluse.
 			</li>
 			<li>Efectuează transferul din contul bancar al asociației către organizația națională.</li>
 			<li>
@@ -213,10 +219,11 @@
 			verificare. Dacă perioada este deja plătită, nu trimite încă o plată.
 		</p>
 		<p>
-			Operația este procesată în fundal, de regulă la următoarea verificare din minutul următor.
-			Folosește tokenul ORGO al utilizatorului care înregistrează transferul, cu drepturi financiare
-			naționale. Dacă tokenul expiră, autentifică-te din nou și reia sincronizarea. În lipsa
-			accesului, transferul bancar înregistrat în Resurse se păstrează, iar problema este afișată.
+			Confirmarea pornește sincronizarea în fundal. Aplicația verifică și la fiecare minut dacă au
+			rămas operații în așteptare. Folosește tokenul ORGO al utilizatorului care înregistrează
+			transferul, cu drepturi financiare naționale. Dacă tokenul expiră, autentifică-te din nou și
+			reia sincronizarea. În lipsa accesului, transferul bancar înregistrat în Resurse se păstrează,
+			iar problema este afișată.
 		</p>
 		<ul>
 			<li><strong>În așteptare / Se sincronizează</strong>: aplicația lucrează; nu retrimite.</li>

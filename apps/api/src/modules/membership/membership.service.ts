@@ -1,7 +1,12 @@
 import type { MemberOrgoService } from '../members/orgo.service';
 import { RequestContext } from '@mikro-orm/core';
 import { MembersService } from '../members/members.service';
-import { MemberSync } from '../members/entities/member.entity';
+import {
+  MemberFamilyLink,
+  MemberSync,
+  ScoutMember,
+  ScoutUnit,
+} from '../members/entities/member.entity';
 import { OrgoNationalService } from './orgo-national.service';
 import {
   admissionEvidence,
@@ -12,9 +17,11 @@ import {
 } from './admission-ledger';
 import { AdmissionAllocation } from './entities/admission-allocation.entity';
 import { isImportedInactive } from '../members/member.types';
-import { ScoutMember } from '../members/entities/member.entity';
 import { EntityManager } from '@mikro-orm/postgresql';
-import { collectionAllowed } from '../members/member-collection';
+import {
+  collectionAllowed,
+  collectionAllowedFor,
+} from '../members/member-collection';
 import {
   BadRequestException,
   ConflictException,
@@ -1731,10 +1738,61 @@ export class MembershipService {
     );
   }
 
+  private async feeRoster(
+    em: EntityManager,
+    obligations: Obligation[],
+    periods: Period[],
+  ) {
+    const members = obligations.length
+      ? await em.find(
+          ScoutMember,
+          {
+            orgoId: { $in: [...new Set(obligations.map((o) => o.orgoUserId))] },
+          },
+          {
+            fields: [
+              'id',
+              'orgoId',
+              'structureId',
+              'unitId',
+              'status',
+              'feeResumePeriod',
+            ],
+          },
+        )
+      : [];
+    const families = members.length
+      ? await em.find(MemberFamilyLink, {
+          memberId: { $in: members.map((m) => m.id) },
+        })
+      : [];
+    const byOrgo = new Map(members.map((m) => [m.orgoId, m]));
+    const byMember = new Map(families.map((link) => [link.memberId, link]));
+    const starts = new Map(periods.map((p) => [p.id, p.startsOn]));
+    return {
+      members,
+      byOrgo,
+      enabled(o: Obligation) {
+        const member = byOrgo.get(o.orgoUserId);
+        return collectionAllowedFor(
+          member,
+          member && byMember.get(member.id),
+          starts.get(o.periodId) ?? '',
+        );
+      },
+    };
+  }
+
   async dashboard(user: CurrentUser): Promise<{
     periods: Period[];
     payouts: Payout[];
-    obligations: Array<Obligation & { collectionEnabled?: boolean }>;
+    obligations: Array<
+      Obligation & {
+        collectionEnabled: boolean;
+        structureId: string | null;
+        unitName: string | null;
+      }
+    >;
     receipts: Receipt[];
     allocations: Allocation[];
     admissionAllocations: AdmissionAllocation[];
@@ -1831,11 +1889,19 @@ export class MembershipService {
         item.id === paymentConfiguration.activeProvider &&
         item.environment === paymentConfiguration.activeEnvironment,
     );
-    const feeMembers = obligations.length
-      ? await this.em.find(ScoutMember, {
-          orgoId: { $in: obligations.map((o) => o.orgoUserId) },
-        })
+    const roster = await this.feeRoster(this.em, obligations, periods);
+    const feeMembers = roster.members;
+    const unitIds = [
+      ...new Set(feeMembers.flatMap((m) => (m.unitId ? [m.unitId] : []))),
+    ];
+    const units = unitIds.length
+      ? await this.em.find(
+          ScoutUnit,
+          { id: { $in: unitIds } },
+          { fields: ['id', 'name', 'structureId'] },
+        )
       : [];
+    const byUnit = new Map(units.map((unit) => [unit.id, unit]));
     const feeOperations = feeMembers.length
       ? await this.em.find(
           MemberSync,
@@ -1850,22 +1916,20 @@ export class MembershipService {
         { orderBy: { createdAt: 'desc' } },
       ),
       periods,
-      obligations: await Promise.all(
-        obligations.map(async (o) => ({
+      obligations: obligations.map((o) => {
+        const member = roster.byOrgo.get(o.orgoUserId);
+        const unit = member?.unitId ? byUnit.get(member.unitId) : undefined;
+        return {
           ...o,
+          structureId: member?.structureId ?? null,
+          unitName:
+            unit && unit.structureId === member?.structureId ? unit.name : null,
           feePlanSyncState:
-            feeOperations.find(
-              (job) =>
-                job.memberId ===
-                feeMembers.find((m) => m.orgoId === o.orgoUserId)?.id,
-            )?.state ?? null,
-          collectionEnabled: await collectionAllowed(
-            this.em,
-            o.orgoUserId,
-            periods.find((p) => p.id === o.periodId)?.startsOn ?? '',
-          ),
-        })),
-      ),
+            feeOperations.find((job) => job.memberId === member?.id)?.state ??
+            null,
+          collectionEnabled: roster.enabled(o),
+        };
+      }),
       receipts,
       admissionAllocations: await this.em.find(AdmissionAllocation, {}),
       admissionMembers: await this.admissionCandidates(obligations),
@@ -2593,7 +2657,7 @@ export class MembershipService {
     if (
       !Array.isArray(body.obligationIds) ||
       body.obligationIds.length < 1 ||
-      body.obligationIds.length > 500
+      body.obligationIds.length > 5000
     )
       throw new BadRequestException('Selectează membrii.');
     const ids = [...new Set(body.obligationIds.map(uuid))];
@@ -2601,43 +2665,78 @@ export class MembershipService {
       const obligations = await em.find(Obligation, { id: { $in: ids } });
       if (obligations.length !== ids.length)
         throw new BadRequestException('Cotizație inexistentă.');
-      for (const obligation of obligations) {
-        if (obligation.nationalDirectBani > 0)
+      const periodId = obligations[0].periodId;
+      if (obligations.some((o) => o.periodId !== periodId))
+        throw new ConflictException(
+          'Selectează cotizații dintr-o singură perioadă.',
+        );
+      const period = await em.findOneOrFail(Period, { id: periodId });
+      const roster = await this.feeRoster(em, obligations, [period]);
+      const allocations = await em.find(Allocation, {
+        obligationId: { $in: ids },
+        reversed: false,
+      });
+      const receipts = await em.find(Receipt, {
+        id: { $in: [...new Set(allocations.map((a) => a.receiptId))] },
+      });
+      const validReceipts = new Set(
+        receipts.filter((r) => !r.reviewRequired).map((r) => r.id),
+      );
+      const collected = new Map<string, number>();
+      for (const a of allocations) {
+        if (!validReceipts.has(a.receiptId))
           throw new ConflictException(
-            'Naționalul este deja achitat direct în Orgo.',
+            'O încasare necesită verificare înainte de transfer.',
           );
-        if (obligation.reviewState)
+        collected.set(
+          a.obligationId,
+          (collected.get(a.obligationId) ?? 0) + a.amountBani,
+        );
+      }
+      const flagged = await em.find(Checkout, {
+        periodId,
+        $or: [{ state: 'unknown' }, { reviewRequired: true }],
+      });
+      for (const o of obligations) {
+        if (o.nationalDirectBani > 0)
+          throw new ConflictException(
+            'Naționalul este deja achitat direct în Orgo, integral sau parțial.',
+          );
+        if (
+          !roster.enabled(o) ||
+          o.nationalBani <= 0 ||
+          o.reviewState ||
+          flagged.some(
+            (c) =>
+              c.purpose !== 'admission' &&
+              (c.obligationId === o.id ||
+                c.identifier === String(o.orgoUserId) ||
+                c.identifier === o.cardId),
+          )
+        )
           throw new ConflictException(
             'Rezolvă verificarea cotizației înainte de transfer.',
           );
-        const allocations = await em.find(Allocation, {
-          obligationId: obligation.id,
-          reversed: false,
-        });
-        for (const allocation of allocations) {
-          const receipt = await em.findOneOrFail(Receipt, {
-            id: allocation.receiptId,
-          });
-          if (receipt.reviewRequired)
-            throw new ConflictException(
-              'O încasare necesită verificare înainte de transfer.',
-            );
-        }
-        if ((await this.balance(em, obligation.id)) < obligation.totalBani)
+        if ((collected.get(o.id) ?? 0) < o.totalBani)
           throw new ConflictException('Cotizație neîncasată integral.');
-        if (await em.findOne(Item, { obligationId: obligation.id }))
-          throw new ConflictException(
-            'Partea națională este deja într-un transfer.',
-          );
       }
+      if (await em.findOne(Item, { obligationId: { $in: ids } }))
+        throw new ConflictException(
+          'Partea națională este deja într-un transfer.',
+        );
+      const totalBani = obligations.reduce((sum, o) => sum + o.nationalBani, 0);
+      if (
+        body.expectedTotalBani !== undefined &&
+        body.expectedTotalBani !== totalBani
+      )
+        throw new ConflictException(
+          'Suma națională s-a schimbat. Verifică transferul înainte de confirmare.',
+        );
       const batch = em.create(Batch, {
         transferredOn: date(body.transferredOn),
         reference: text(body.reference, 200),
         note: text(body.note, 2000),
-        totalBani: obligations.reduce(
-          (sum, item) => sum + item.nationalBani,
-          0,
-        ),
+        totalBani,
         actorId: user.id,
       });
       em.persist(batch);

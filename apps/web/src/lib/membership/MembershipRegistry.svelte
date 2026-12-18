@@ -916,7 +916,7 @@
 			display: none;
 		}
 		.mobile-members .mobile-member {
-			padding: 12px 0;
+			padding: 8px 0;
 			border-bottom: 1px solid var(--sc-border);
 		}
 		.mobile-member-line {
@@ -928,7 +928,8 @@
 		.mobile-members .member-toggle {
 			position: relative;
 			display: grid;
-			gap: 8px;
+			gap: 3px;
+			line-height: 1.3;
 			width: 100%;
 			text-align: left;
 			background: transparent;
@@ -945,7 +946,7 @@
 			display: flex;
 			align-items: center;
 			flex-wrap: wrap;
-			gap: 6px 10px;
+			gap: 3px 8px;
 			font-size: 12px;
 		}
 		.mobile-member-summary > span {

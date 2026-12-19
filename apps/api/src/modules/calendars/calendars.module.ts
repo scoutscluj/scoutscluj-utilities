@@ -6,6 +6,7 @@ import { CalendarsService } from './calendars.service';
 @Module({
   imports: [AuthModule],
   controllers: [CalendarsController],
+  exports: [CalendarsService],
   providers: [CalendarsService],
 })
 export class CalendarsModule {}

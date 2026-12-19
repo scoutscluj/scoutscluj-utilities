@@ -11,6 +11,18 @@ Prefer graph/code-memory tools such as `search_graph`, `trace_path`,
 plain text search. If the repository is not indexed, run `index_repository`
 first.
 
+## Member MCP Coverage
+
+For every new feature, explicitly assess whether members should be able to use
+it through the application's MCP server (`apps/api/src/modules/mcp`). Record
+the decision and rationale in the OpenSpec change or pull request, including
+which actions are exposed and which stay in the application. Revisit existing
+tools when changing a workflow, permissions or the data returned by a service.
+
+For included actions, reuse domain authorization, minimize returned fields,
+require in-app confirmation for sensitive changes, and update the catalog,
+documentation and access tests. Keep excluded actions inaccessible through MCP.
+
 ## Planning And Discussion
 
 When planning work, discussing ideas, or exploring tradeoffs with a developer,

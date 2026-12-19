@@ -89,6 +89,8 @@ ${app_host_name} {
 				request>headers>Cookie delete
 				request>headers>Proxy-Authorization delete
 				request>headers>Set-Cookie delete
+				request>headers>X-Mcp-Flow delete
+				resp_headers>Location delete
 				resp_headers>Set-Cookie delete
 			}
 		}
@@ -101,6 +103,8 @@ ${app_host_name} {
 		Referrer-Policy "strict-origin-when-cross-origin"
 	}
 
+	reverse_proxy /.well-known/oauth-authorization-server 127.0.0.1:3000
+	reverse_proxy /.well-known/oauth-protected-resource/api/mcp 127.0.0.1:3000
 	reverse_proxy /api/* 127.0.0.1:3000
 	reverse_proxy 127.0.0.1:3001
 }
@@ -190,6 +194,12 @@ fi
 PUBLIC_APP_VERSION="$(secret_value "${APP_SECRET_JSON}" PUBLIC_APP_VERSION)"
 PUBLIC_COMMIT_HASH="$(secret_value "${APP_SECRET_JSON}" PUBLIC_COMMIT_HASH)"
 WEB_ORIGIN="$(secret_value "${APP_SECRET_JSON}" WEB_ORIGIN)"
+# Public OAuth clients only. The application secret can disable MCP or replace the allowlist.
+MCP_ENABLED="$(jq -r 'if .MCP_ENABLED == null then "" else (.MCP_ENABLED | tostring) end' <<<"${APP_SECRET_JSON}")"
+if [[ -z "${MCP_ENABLED}" && "${WEB_ORIGIN%/}" == "https://resurse.scoutscluj.ro" ]]; then
+  MCP_ENABLED=true
+fi
+MCP_CLIENTS="$(jq -c '.MCP_CLIENTS // [{"id":"chatgpt","name":"ChatGPT","redirect":"https://chatgpt.com/connector_platform_oauth_redirect"},{"id":"claude","name":"Claude","redirect":"https://claude.ai/api/mcp/auth_callback"},{"id":"codex","name":"Codex","redirect":"http://127.0.0.1/callback"}]' <<<"${APP_SECRET_JSON}")"
 WEB_ORIGINS="$(secret_value "${APP_SECRET_JSON}" WEB_ORIGINS)"
 VAPID_PUBLIC_KEY="$(secret_value "${APP_SECRET_JSON}" VAPID_PUBLIC_KEY)"
 VAPID_PRIVATE_KEY="$(secret_value "${APP_SECRET_JSON}" VAPID_PRIVATE_KEY)"
@@ -253,6 +263,9 @@ write_env_value "${API_ENV_FILE}" ORGO_WITHDRAWN_STATUS "$(secret_value "${APP_S
 write_env_value "${API_ENV_FILE}" PUBLIC_API_BASE_URL "${PUBLIC_API_BASE_URL}"
 write_env_value "${API_ENV_FILE}" NETOPIA_IPN_PUBLIC_KEY "${NETOPIA_IPN_PUBLIC_KEY}"
 write_env_value "${API_ENV_FILE}" WEB_ORIGIN "${WEB_ORIGIN}"
+write_env_value "${API_ENV_FILE}" MCP_ORIGIN "${WEB_ORIGIN%/}"
+write_env_value "${API_ENV_FILE}" MCP_ENABLED "${MCP_ENABLED:-false}"
+write_env_value "${API_ENV_FILE}" MCP_CLIENTS "${MCP_CLIENTS}"
 write_env_value "${API_ENV_FILE}" WEB_ORIGINS "${WEB_ORIGINS}"
 write_env_value "${API_ENV_FILE}" ACTIVITY_MAIL_ENDPOINT "$(secret_value "${APP_SECRET_JSON}" ACTIVITY_MAIL_ENDPOINT)"
 write_env_value "${API_ENV_FILE}" ACTIVITY_MAIL_TOKEN "$(secret_value "${APP_SECRET_JSON}" ACTIVITY_MAIL_TOKEN)"
@@ -274,6 +287,7 @@ write_env_value "${API_ENV_FILE}" GOOGLE_CALENDAR_DAILY_REQUEST_LIMIT "$(secret_
 
 : >"${WEB_ENV_FILE}"
 write_env_value "${WEB_ENV_FILE}" NODE_ENV production
+write_env_value "${WEB_ENV_FILE}" MCP_ENABLED "${MCP_ENABLED:-false}"
 write_env_value "${WEB_ENV_FILE}" BODY_SIZE_LIMIT 16M
 write_env_value "${WEB_ENV_FILE}" HOST 0.0.0.0
 write_env_value "${WEB_ENV_FILE}" PORT 3000

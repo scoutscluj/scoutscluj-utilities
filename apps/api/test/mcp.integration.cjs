@@ -1,0 +1,677 @@
+// Run after building the API and migrating an isolated local mcp_test database.
+require('reflect-metadata');
+const assert = require('node:assert/strict');
+const { randomUUID, randomBytes, createHash } = require('node:crypto');
+const { Client: Pg } = require('pg');
+const { Test } = require('@nestjs/testing');
+const { ConfigModule } = require('@nestjs/config');
+const { MikroOrmModule } = require('@mikro-orm/nestjs');
+const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
+const {
+  StreamableHTTPClientTransport,
+} = require('@modelcontextprotocol/sdk/client/streamableHttp.js');
+const { createMikroOrmOptions } = require('../dist/config/database.config');
+const { McpModule } = require('../dist/modules/mcp/mcp.module');
+const { mountOAuth } = require('../dist/modules/mcp/mcp-oauth');
+const { SessionService } = require('../dist/modules/auth/session.service');
+const { MembersWorker } = require('../dist/modules/members/members.worker');
+const origin = 'http://127.0.0.1:36547',
+  resource = origin + '/api/mcp',
+  callback = 'http://127.0.0.1:36548/callback';
+const client_id = 'test-client';
+const redirect_uri = callback;
+const key = () => randomUUID();
+const request = (url, options = {}) =>
+  fetch(url, { redirect: 'manual', ...options });
+const post = (path, input, headers = {}) =>
+  request(resource + path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...headers },
+    body: JSON.stringify(input),
+  });
+const result = async (res) => {
+  const body = await res.text();
+  if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + body.slice(0, 200));
+  return JSON.parse(body);
+};
+const token = (body) =>
+  request(resource + '/oauth/token', {
+    method: 'POST',
+    body: new URLSearchParams({ client_id, resource, ...body }),
+  });
+const connect = async (account, choice) => {
+  const code_verifier = randomBytes(32).toString('base64url');
+  const code_challenge = createHash('sha256')
+    .update(code_verifier)
+    .digest('base64url');
+  const state = key();
+  const auth = await request(
+    resource +
+      '/oauth/authorize?' +
+      new URLSearchParams({
+        client_id,
+        redirect_uri,
+        resource,
+        response_type: 'code',
+        code_challenge,
+        code_challenge_method: 'S256',
+        scope: 'resurse.read resurse.write',
+        state,
+      }),
+  );
+  assert.equal(auth.status, 303, auth.headers.get('location'));
+  const cookie = auth.headers.get('set-cookie').split(';')[0].split('=')[1];
+  const preview = await result(await account({ action: 'authorize' }, cookie));
+  assert.equal(preview.write, true);
+  const input = { action: 'consent', choice, id: preview.id };
+  const accepted = await result(await account(input, cookie));
+  assert.equal((await account(input, cookie)).status, 403);
+  const redirect = new URL(accepted.redirect);
+  assert.equal(redirect.searchParams.get('state'), state);
+  assert.equal(redirect.searchParams.get('iss'), origin);
+  const exchange = {
+    grant_type: 'authorization_code',
+    code: redirect.searchParams.get('code'),
+    code_verifier,
+    redirect_uri,
+  };
+  assert.equal(
+    (await token({ ...exchange, code_verifier: 'a'.repeat(43) })).status,
+    400,
+  );
+  const tokens = await result(await token(exchange));
+  assert.equal((await token(exchange)).status, 400);
+  return { tokens, id: preview.id };
+};
+async function main() {
+  const target = new URL(process.env.MCP_TEST_DATABASE_URL);
+  assert.equal(target.hostname, '127.0.0.1');
+  assert.equal(target.pathname, '/mcp_test');
+  Object.assign(process.env, {
+    MCP_ENABLED: 'true',
+    MCP_ORIGIN: origin,
+    MCP_CLIENTS: JSON.stringify([
+      { id: client_id, name: 'Test', redirect: callback },
+    ]),
+    ORGO_LOCAL_CENTER_ID: '123',
+    AUTH_SESSION_SECRET: key(),
+  });
+  const pg = new Pg({ connectionString: target.href });
+  await pg.connect();
+  const mod = await Test.createTestingModule({
+    imports: [
+      ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
+      MikroOrmModule.forRoot({
+        ...createMikroOrmOptions(),
+        clientUrl: target.href,
+      }),
+      McpModule,
+    ],
+  })
+    .overrideProvider(MembersWorker)
+    .useValue({})
+    .compile();
+  const app = mod.createNestApplication();
+  // Never contact Orgo during the authenticated layout bootstrap.
+  const { MemberOrgoService } = require('../dist/modules/members/orgo.service');
+  mod.get(MemberOrgoService).bootstrap = async () => ({});
+  app.setGlobalPrefix('api');
+  mountOAuth(app);
+  const clients = [];
+  let browser, callbackServer;
+  if (process.env.MCP_TEST_WEB === 'true') {
+    process.env.PUBLIC_API_BASE_URL = origin;
+    process.env.ORIGIN = origin;
+    const { handler } = await import('../../web/build/handler.js');
+    app.use((req, res, next) =>
+      req.url.startsWith('/api/') || req.url.startsWith('/.well-known/')
+        ? next()
+        : handler(req, res),
+    );
+    browser = await require('playwright').chromium.launch({
+      headless: true,
+      channel: process.env.PLAYWRIGHT_CHANNEL,
+    });
+  }
+  try {
+    await app.listen(36547, '127.0.0.1');
+    const seed = async (roles) => {
+      const user = (
+        await pg.query(
+          "insert into users(display_name,roles,created_at,updated_at) values('Membru test',$1,now(),now()) returning id",
+          [roles],
+        )
+      ).rows[0];
+      await pg.query(
+        "insert into orgo_connections(user_id,orgo_user_id,profile,connected_at,last_login_at,updated_at) values($1,$1,'{}',now(),now(),now())",
+        [user.id],
+      );
+      await pg.query(
+        `insert into scout_members(id,name,account_id,orgo_id,profile,remote,status,created_at,updated_at) values ($1,'Test',$2,$2,'{}','{"localCenterId":123}','active',now(),now())`,
+        [key(), user.id],
+      );
+      const cookie =
+        'scoutscluj_session=' +
+        app.get(SessionService).createSessionToken(user.id);
+      return {
+        ...user,
+        cookie,
+        account: (body, flow = '') =>
+          post('/account', body, {
+            cookie,
+            origin,
+            'x-mcp-account': '1',
+            'x-mcp-flow': flow,
+          }),
+      };
+    };
+    const admin = await seed(['super_admin']),
+      other = await seed([]);
+    const open = async (access) => {
+      const client = new Client({ name: 'test', version: '1' });
+      await client.connect(
+        new StreamableHTTPClientTransport(new URL(resource), {
+          requestInit: { headers: { Authorization: 'Bearer ' + access } },
+        }),
+      );
+      clients.push(client);
+      return client;
+    };
+    const call = async (client, name, args = {}) => {
+      const answer = await client.callTool({ name, arguments: args });
+      assert(!answer.isError, name + ': ' + answer.content[0].text);
+      return JSON.parse(answer.content[0].text);
+    };
+    assert.equal((await post('', {}, { cookie: admin.cookie })).status, 401);
+    assert.equal(
+      (await post('', {}, { origin: 'https://invalid.example' })).status,
+      403,
+    );
+    assert.equal(
+      (
+        await post('/oauth/register', {
+          redirect_uris: ['https://invalid.example/'],
+        })
+      ).status,
+      400,
+    );
+    assert.equal(
+      (
+        await result(
+          await request(
+            origin + '/.well-known/oauth-protected-resource/api/mcp',
+          ),
+        )
+      ).resource,
+      resource,
+    );
+    assert.equal(
+      (
+        await result(
+          await post('/oauth/register', {
+            redirect_uris: [callback],
+            token_endpoint_auth_method: 'none',
+          }),
+        )
+      ).client_id,
+      client_id,
+    );
+    const metadata = await result(
+      await request(origin + '/.well-known/oauth-authorization-server'),
+    );
+    assert.equal(metadata.authorization_response_iss_parameter_supported, true);
+    const invalid = await request(
+      metadata.authorization_endpoint +
+        '?' +
+        new URLSearchParams({
+          client_id,
+          redirect_uri,
+          resource,
+          response_type: 'code',
+          code_challenge: 'invalid',
+          code_challenge_method: 'S256',
+          state: 'test-state',
+        }),
+    );
+    assert.equal(invalid.status, 302);
+    const errorRedirect = new URL(invalid.headers.get('location'));
+    assert.equal(errorRedirect.searchParams.get('iss'), metadata.issuer);
+    assert.equal(errorRedirect.searchParams.get('state'), 'test-state');
+    assert.equal(errorRedirect.searchParams.get('error'), 'invalid_request');
+    const grant = await connect(admin.account, 'write');
+    const read = await connect(other.account, 'read');
+    const reader = await open(read.tokens.access_token),
+      client = await open(grant.tokens.access_token);
+    const base = await client.listTools();
+    assert.equal(base.tools.length, 64);
+    assert(!base.tools.some((t) => t.name === 'dosare_adulti'));
+    await pg.query('update users set central_member_admin=true where id=$1', [
+      admin.id,
+    ]);
+    const { tools } = await client.listTools();
+    console.log('Registered', tools.length, 'tools');
+    assert.equal(tools.length, 65);
+    const { RequestContext, MikroORM } = require('@mikro-orm/core');
+    const { McpOperations } = require('../dist/modules/mcp/mcp-operations');
+    const { McpOAuth } = require('../dist/modules/mcp/mcp-oauth');
+    const ops = app.get(McpOperations);
+    await RequestContext.create(app.get(MikroORM).em, async () => {
+      const active = (
+        await app.get(McpOAuth).verifyAccessToken(grant.tokens.access_token)
+      ).extra.grant;
+      const registry = await ops.catalog(active);
+      const readonly = await ops.catalog({ ...active, scope: 'resurse.read' });
+      const example = require('./mcp-inputs.cjs');
+      assert.deepEqual(
+        [...registry.keys()].sort(),
+        Object.keys(example).sort(),
+      );
+      for (const [name, tool] of registry) {
+        const args = example[name];
+        if (tool.mode !== 'read') args.requestKey = key();
+        assert.equal(tool.schema.safeParse(args).success, true, name);
+        assert.equal(
+          tool.schema.safeParse({ ...args, actorId: other.id }).success,
+          false,
+          name,
+        );
+        assert.equal(readonly.has(name), tool.mode === 'read', name);
+        if (tool.mode !== 'read') {
+          assert.equal(
+            tool.mode,
+            ['obiectiv_nou', 'activitate_noua'].includes(name)
+              ? 'direct'
+              : 'confirm',
+            name,
+          );
+          assert.equal(
+            tool.schema.safeParse({ ...args, requestKey: undefined }).success,
+            false,
+            name,
+          );
+        }
+      }
+    });
+    for (const tool of tools) {
+      assert.equal(tool.inputSchema.additionalProperties, false, tool.name);
+      if (!tool.annotations.readOnlyHint)
+        assert(tool.inputSchema.required.includes('requestKey'));
+      assert(!tool.inputSchema.properties.actorId);
+    }
+    assert(
+      (await reader.listTools()).tools.every(
+        (t) =>
+          t.annotations.readOnlyHint &&
+          !['utilizatori', 'jurnal'].includes(t.name),
+      ),
+    );
+    const limitedTools = (await reader.listTools()).tools;
+    for (const name of [
+      'cotizatii_unitate',
+      'cotizatie_incasare',
+      'dosare_adulti',
+      'meniu',
+      'admiteri',
+      'orgo_sincronizari',
+      'finante_sumar',
+      'jurnal_activitate',
+      'consiliu',
+      'audienta',
+    ])
+      assert(!limitedTools.some((t) => t.name === name), name);
+    assert.equal((await call(client, 'profil')).id, admin.id);
+    assert.equal((await call(reader, 'profil')).id, other.id);
+    const objective = {
+      title: 'Plan camp',
+      description: 'Pregătire',
+      deadline: '2030-07-12',
+      requestKey: key(),
+    };
+    assert(
+      (await reader.callTool({ name: 'obiectiv_nou', arguments: objective }))
+        .isError,
+    );
+    assert(
+      (
+        await client.callTool({
+          name: 'obiectiv_nou',
+          arguments: { ...objective, actor: other.id },
+        })
+      ).isError,
+    );
+    const created = await call(client, 'obiectiv_nou', objective);
+    assert.equal(created.status, 'done');
+    assert.equal(
+      (await call(client, 'obiectiv_nou', objective)).operationId,
+      created.operationId,
+    );
+    assert.equal((await call(client, 'obiective')).total, 1);
+    assert.equal((await call(reader, 'obiective')).total, 0);
+    const prepare = () =>
+      call(client, 'inventar_adauga', {
+        name: 'Cort ' + key(),
+        quantity: 2,
+        requestKey: key(),
+      });
+    const pending = await prepare();
+    assert.equal(pending.status, 'pending');
+    const input = { action: 'decide', id: pending.operationId, approve: true };
+    const before = await result(
+      await admin.account({ ...input, action: 'preview', approve: undefined }),
+    );
+    assert.equal(
+      (await call(client, 'inventar', { search: before.args.name })).total,
+      0,
+    );
+    assert(!(await other.account(input)).ok);
+    assert.equal(
+      (
+        await post('/account', input, {
+          authorization: 'Bearer ' + grant.tokens.access_token,
+        })
+      ).status,
+      401,
+    );
+    assert(
+      (
+        await reader.callTool({
+          name: 'operatie_stare',
+          arguments: { operationId: input.id },
+        })
+      ).isError,
+    );
+    const replies = await Promise.all([
+      admin.account(input),
+      admin.account(input),
+    ]);
+    assert.deepEqual(replies.map((r) => r.status).sort(), [200, 409]);
+    const saved = await call(client, 'operatie_stare', {
+      operationId: input.id,
+    });
+    assert.equal(saved.status, 'done');
+    assert.equal(
+      (await call(client, 'inventar', { search: before.args.name })).total,
+      1,
+    );
+    const reject = await prepare();
+    assert.equal(
+      (
+        await result(
+          await admin.account({
+            ...input,
+            id: reject.operationId,
+            approve: false,
+          }),
+        )
+      ).status,
+      'declined',
+    );
+    assert(!(await admin.account({ ...input, id: reject.operationId })).ok);
+    const stale = await call(client, 'inventar_modifica', {
+      itemId: saved.result.id,
+      quantity: 8,
+      requestKey: key(),
+    });
+    await pg.query('update inventory_items set quantity=5 where id=$1', [
+      saved.result.id,
+    ]);
+    assert.equal(
+      (await admin.account({ ...input, id: stale.operationId })).status,
+      409,
+    );
+    const expired = await prepare();
+    await pg.query(
+      "update mcp_operations set created=now()-interval '11 minutes' where id=$1",
+      [expired.operationId],
+    );
+    assert(!(await admin.account({ ...input, id: expired.operationId })).ok);
+    const activity = await call(client, 'activitate_noua', {
+      title: 'Test camp',
+      type: 'camp',
+      startDate: '2030-07-12',
+      endDate: '2030-07-15',
+      requestKey: key(),
+    });
+    assert.equal(activity.status, 'done');
+    const activityId = activity.result.id;
+    const plan = await call(client, 'bucatarie_plan', {
+      activityId,
+      defaultParticipantCount: 10,
+      requestKey: key(),
+    });
+    assert.equal(
+      (await result(await admin.account({ ...input, id: plan.operationId })))
+        .status,
+      'done',
+    );
+    assert.equal((await call(client, 'meniu', { activityId })).days.total, 4);
+    for (const tool of [
+      'activitati',
+      'inventar_optiuni',
+      'unitati',
+      'membri',
+      'dosar_propriu',
+      'dosare_adulti',
+      'admiteri',
+      'consiliu',
+      'notificari',
+      'documente_financiare',
+      'finante_sumar',
+      'jurnal',
+      'documente_referinta',
+      'utilizatori',
+      'cotizatii_proprii',
+    ]) {
+      const data = await call(client, tool);
+      assert.doesNotMatch(
+        JSON.stringify(data),
+        /managementToken|medical_relevant|birthDate|cardId|apiToken|session_token|email|profileImage|fileData/,
+      );
+    }
+    const period = key(),
+      obligationId = key();
+    await pg.query(
+      "insert into membership_periods(id,name,starts_on,ends_on,prices,created_at) values($1,$2,'2031-01-01','2031-12-31','{}',now()) on conflict do nothing",
+      [period, key()],
+    );
+    const actualPeriod = (
+      await pg.query(
+        "select id from membership_periods where starts_on='2031-01-01'",
+      )
+    ).rows[0].id;
+    await pg.query(
+      "insert into membership_obligations(id,period_id,orgo_user_id,member_name,plan,total_bani,national_bani,verification_note,created_at) values($1,$2,$3,'Membru sintetic','normal',12000,5000,'test',now())",
+      [obligationId, actualPeriod, admin.id],
+    );
+    const receipt = await call(client, 'cotizatie_incasare', {
+      obligationId,
+      receivedOn: '2031-02-01',
+      amountBani: 12000,
+      method: 'cash',
+      reference: key(),
+      note: 'Test',
+      requestKey: key(),
+    });
+    assert.equal(receipt.status, 'pending');
+    const entries = async () =>
+      (
+        await pg.query(
+          'select amount_bani from membership_allocations where obligation_id=$1',
+          [obligationId],
+        )
+      ).rows;
+    assert.deepEqual(await entries(), []);
+    if (browser) {
+      const context = await browser.newContext({
+        viewport: { width: 375, height: 760 },
+        serviceWorkers: 'block',
+      });
+      await context.addCookies([
+        {
+          name: 'scoutscluj_session',
+          value: admin.cookie.split('=')[1],
+          url: origin,
+        },
+      ]);
+      const tab = await context.newPage();
+      tab.setDefaultTimeout(10000);
+      await tab.goto(receipt.confirmationUrl);
+      await tab.getByText('Membru sintetic', { exact: true }).waitFor();
+      assert(
+        await tab.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      await tab.getByRole('button', { name: 'Confirm acțiunea' }).click();
+      await tab
+        .getByText('Acțiunea a fost înregistrată.')
+        .waitFor()
+        .catch(async (e) => {
+          console.error((await tab.locator('body').innerText()).slice(-500));
+          throw e;
+        });
+      await tab.setViewportSize({ width: 1280, height: 850 });
+      await tab.goto(origin + '/profile/mcp');
+      await tab
+        .getByRole('button', { name: 'Revocă accesul' })
+        .first()
+        .waitFor();
+      const challenge = createHash('sha256').update(key()).digest('base64url');
+      callbackServer = require('node:http').createServer((_request, response) =>
+        response.end('Callback primit'),
+      );
+      await new Promise((resolve) =>
+        callbackServer.listen(36548, '127.0.0.1', resolve),
+      );
+      await tab.goto(
+        resource +
+          '/oauth/authorize?' +
+          new URLSearchParams({
+            response_type: 'code',
+            resource,
+            client_id,
+            redirect_uri,
+            code_challenge: challenge,
+            code_challenge_method: 'S256',
+            scope: 'resurse.read',
+          }),
+      );
+      await tab.getByRole('button', { name: 'Doar citire' }).waitFor();
+      assert.equal(
+        await tab.getByRole('button', { name: 'Citire și modificare' }).count(),
+        0,
+      );
+      await tab.getByRole('button', { name: 'Doar citire' }).click();
+      await tab.waitForURL(callback + '**');
+      assert(new URL(tab.url()).searchParams.has('code'));
+      console.log(
+        'PASS SvelteKit mobile confirmation, profile and OAuth consent',
+      );
+    } else {
+      assert.equal(
+        (
+          await result(
+            await admin.account({ ...input, id: receipt.operationId }),
+          )
+        ).status,
+        'done',
+      );
+    }
+    assert.deepEqual(await entries(), [{ amount_bani: 12000 }]);
+    const events = (
+      await pg.query(
+        "select action,metadata from app_audit_entries where entity_id=$1 and entity_type='MCP' order by id",
+        [receipt.operationId],
+      )
+    ).rows;
+    assert.deepEqual(
+      events.map((x) => x.action),
+      ['mcp.pending', 'mcp.started', 'mcp.done'],
+    );
+    assert.doesNotMatch(
+      JSON.stringify(events),
+      /amountBani|note|reference|Membru sintetic/,
+    );
+    const changed = await prepare();
+    const wrongClient = await post(
+      '/account',
+      { ...input, id: changed.operationId },
+      {
+        cookie: admin.cookie,
+        origin: 'https://invalid.example',
+        'x-mcp-account': '1',
+      },
+    );
+    assert.equal(wrongClient.status, 403);
+    const sameUser = await connect(admin.account, 'read');
+    const companion = await open(sameUser.tokens.access_token);
+    assert(
+      (
+        await companion.callTool({
+          name: 'operatie_stare',
+          arguments: { operationId: changed.operationId },
+        })
+      ).isError,
+    );
+    await pg.query("update users set roles='{}' where id=$1", [admin.id]);
+    assert(!(await admin.account({ ...input, id: changed.operationId })).ok);
+    assert(
+      !(await client.listTools()).tools.some(
+        (t) => t.name === 'inventar_adauga',
+      ),
+    );
+    const rotated = await result(
+      await token({
+        grant_type: 'refresh_token',
+        refresh_token: read.tokens.refresh_token,
+      }),
+    );
+    assert.equal(
+      (
+        await token({
+          grant_type: 'refresh_token',
+          refresh_token: read.tokens.refresh_token,
+        })
+      ).status,
+      400,
+    );
+    assert.equal(
+      (await call(await open(rotated.access_token), 'profil')).id,
+      other.id,
+    );
+    await result(await admin.account({ action: 'revoke', id: grant.id }));
+    assert.equal(
+      (
+        await post(
+          '',
+          {},
+          { authorization: 'Bearer ' + grant.tokens.access_token },
+        )
+      ).status,
+      401,
+    );
+    assert(!(await admin.account({ ...input, id: changed.operationId })).ok);
+    assert.equal((await call(companion, 'profil')).id, admin.id);
+    await pg.query('update users set member_access_disabled=true where id=$1', [
+      other.id,
+    ]);
+    assert.equal(
+      (await post('', {}, { authorization: 'Bearer ' + rotated.access_token }))
+        .status,
+      401,
+    );
+    console.log(
+      'PASS OAuth, SDK, scoped reads and writes, confirmation, concurrency, refresh, revocation and suspension',
+    );
+  } finally {
+    await Promise.allSettled(clients.map((c) => c.close()));
+    callbackServer?.close();
+    await browser?.close();
+    await app.close();
+    await pg.end();
+  }
+}
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

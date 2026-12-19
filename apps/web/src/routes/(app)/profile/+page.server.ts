@@ -1,3 +1,4 @@
+import { env } from '$env/dynamic/private';
 import { fail, redirect } from '@sveltejs/kit';
 import { apiFetch } from '$lib/server/api';
 import { SESSION_COOKIE_NAME } from '$lib/server/cookies';
@@ -40,6 +41,7 @@ export const load: PageServerLoad = async ({ cookies, locals, depends }) => {
 		});
 		if (!response.ok) throw new Error('Objective list unavailable');
 		return {
+			mcpEnabled: env.MCP_ENABLED === 'true',
 			objectives: (await response.json()) as PersonalObjective[],
 			objectivesError: '',
 			feePaymentDue: await feePaymentDue,
@@ -47,6 +49,7 @@ export const load: PageServerLoad = async ({ cookies, locals, depends }) => {
 		};
 	} catch {
 		return {
+			mcpEnabled: env.MCP_ENABLED === 'true',
 			objectives: [] as PersonalObjective[],
 			objectivesError: 'Obiectivele nu au putut fi încărcate. Încearcă din nou.',
 			feePaymentDue: await feePaymentDue,

@@ -205,6 +205,14 @@ export class ActivitiesService {
     return serialized;
   }
 
+  async managesAnyActivity(user: CurrentUser) {
+    if (hasOperationalAccess(user)) return true;
+    const teams = await this.activitiesRepository.findAll({
+      fields: ['coordinatorId', 'administratorIds'],
+    });
+    return teams.some((team) => isActivityAdministrator(team, user.id));
+  }
+
   async listActivities(user: CurrentUser): Promise<ActivityDto[]> {
     const activities = await this.activitiesRepository.findAll({
       orderBy: { startDate: 'asc', createdAt: 'desc' },

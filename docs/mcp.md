@@ -1,0 +1,89 @@
+# Asistenți conectați la Resurse
+
+## Pentru membri
+
+Deschide **Profil → Asistenți conectați** și copiază adresa afișată. În client adaugă un server MCP prin Streamable HTTP, cu OAuth. Pe domeniul centrului, adresa este `https://resurse.scoutscluj.ro/api/mcp`.
+
+1. Conectează-te prin Orgo în fereastra deschisă de asistent. Verifică numele contului, aplicația și adresa de revenire. Refuză dacă nu ai inițiat conectarea.
+2. Alege **Doar citire** pentru consultare. **Citire și modificare** permite și crearea directă a obiectivelor personale și activităților planificate. Celelalte scrieri se aprobă separat.
+3. Pentru o modificare sensibilă, deschide linkul primit, verifică persoana, suma, destinația și efectul și alege **Confirm acțiunea** sau **Refuz**. Linkul expiră în 10 minute. Deschiderea lui nu execută acțiunea.
+4. Din profil poți revoca o conexiune, inclusiv cererile ei neexecutate. Datele deja primite de client pot rămâne în istoricul lui. Folosește doar clienți acceptați de centru, cu un cont personal.
+
+### Conectare
+
+- În ChatGPT adaugă un conector MCP cu OAuth și înregistrare automată (DCR). Pentru configurarea manuală folosește ID-ul public `chatgpt`. [Documentația OpenAI](https://developers.openai.com/plugins/build/auth)
+- În Claude adaugă un conector personalizat cu OAuth și „Automatic registration (DCR)” sau „Your own OAuth client” cu ID-ul `claude`, fără secret. [Documentația Claude](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
+- În Codex adaugă serverul din terminal. Dacă l-ai adăugat deja, rulează doar comanda de autentificare. Codex trimite automat parametrul OAuth `resource`.
+
+```sh
+codex mcp add scoutscluj --url https://resurse.scoutscluj.ro/api/mcp
+codex mcp login scoutscluj --scopes resurse.read,resurse.write
+```
+
+Dacă organizația ta gestionează conectorii centralizat, administratorul adaugă serverul o singură dată. Fiecare membru își autorizează propriul cont. Pentru o verificare fără modificări poți cere „Arată-mi profilul meu din Resurse”.
+
+### Exemple
+
+- „Ce activități avem luna viitoare și ce locuri sunt disponibile?”
+- „Adaugă-mi obiectivul Pregătire camp cu descrierea Verifică lista de materiale și termen 12 iulie 2030.”
+- „Arată-mi cotizațiile restante din unitatea mea, pentru perioada activă.”
+- „Caută corturile din inventar și pregătește actualizarea cantității pentru articolul ales.”
+- „Din planul de mese al campului, adaugă necesarul rămas la lista de aprovizionare.”
+
+Cele 65 de instrumente sunt disponibile în funcție de drepturile tale. De exemplu, consultarea dosarelor adulților cere dreptul specific de verificare a dosarelor. Permisiunile din Resurse rămân valabile la fiecare apel. Dacă un nume este ambiguu, alege mai întâi persoana sau activitatea exactă. Nu introduce acte, date medicale, numere de card, parole, tokenuri sau fotografii în conversație. Pentru înscrieri de beneficiari care cer răspunsuri private, deschide formularul din rezultatul instrumentului `inscriere_detalii`. Agentul poate iniția înscrierea proprie ca adult în echipă. Pentru acorduri, poate actualiza activitățile și echipamentul din formatul fix existent. Editorul vechi rămâne suspendat.
+
+## Pentru administratori
+
+Publicarea pe EC2 activează implicit MCP doar pentru `https://resurse.scoutscluj.ro`. În celelalte medii integrarea este oprită implicit. Configurarea cere un domeniu comun pentru aplicație și API, o bază migrată și identități Orgo asociate membrilor activi. Verifică `ORGO_LOCAL_CENTER_ID`, `AUTH_SESSION_SECRET`, `WEB_ORIGIN`, `PUBLIC_API_BASE_URL` și originea publică SvelteKit. Un membru extern are nevoie de accesul local acordat în Resurse.
+
+1. Rulează migrările normale ale API-ului. `Migration20261219000100` adaugă tabelele `mcp_grants` și `mcp_operations`.
+2. Pe EC2, valorile opționale din secretul aplicației au prioritate. `MCP_ENABLED=false` dezactivează integrarea. `MCP_CLIENTS` înlocuiește lista de clienți aprobați. Scriptul de deploy preia originea din `WEB_ORIGIN` și transmite opțiunea de activare ambelor servicii. În afara EC2, setează `MCP_ENABLED=true` pentru ambele servicii, iar în API setează `MCP_ORIGIN` la originea HTTPS fără cale sau slash final și `MCP_CLIENTS` la lista serializată pe o singură linie.
+3. Fiecare client are un ID unic, numele afișat membrului și adresa exactă de revenire din configurarea clientului. Lista folosită de publicarea în producție este cea din `deploy/ec2-deploy.sh`. Identificatorul emitentului (`iss`) trebuie să coincidă cu `MCP_ORIGIN` atât la succes cât și la eroare.
+
+```json
+[
+  {
+    "id": "chatgpt",
+    "name": "ChatGPT",
+    "redirect": "https://chatgpt.com/connector_platform_oauth_redirect"
+  },
+  {
+    "id": "claude",
+    "name": "Claude",
+    "redirect": "https://claude.ai/api/mcp/auth_callback"
+  },
+  {
+    "id": "codex",
+    "name": "Codex",
+    "redirect": "http://127.0.0.1/callback"
+  }
+]
+```
+
+4. Folosește în producție numai adrese verificate ale clienților reali. Serverul acceptă clienți publici cu `token_endpoint_auth_method=none`, Authorization Code cu PKCE S256 și parametrul `resource` egal cu URL-ul MCP. Clientul fie utilizează ID-ul configurat, fie apelează înregistrarea cu un singur URI deja aprobat. Pentru callback local, SDK-ul permite porturi variabile pe aceeași adresă loopback. Clienții care cer secret de client sau exclusiv CIMD necesită integrare suplimentară. Nu publica secretele Orgo în configurarea asistentului.
+5. Verifică prin proxy `/.well-known/oauth-protected-resource/api/mcp`, `/.well-known/oauth-authorization-server`, `/api/mcp/oauth/*`, `/api/mcp` și `/profile/mcp`. Proxy-ul trebuie să păstreze antetele de autorizare și să dezactiveze cache-ul pe zonele private. Configurațiile Caddy din EC2 și CDK direcționează metadatele spre API.
+6. Verifică într-un mediu de test cu un membru și un administrator înainte de activarea pentru centru. Confirmă că lista de instrumente, refuzul unei operații și revocarea funcționează în clientul ales. Testele automate folosesc SDK-ul oficial TypeScript și Chromium. Compatibilitatea cu fiecare client comercial necesită verificarea configurării lui reale.
+
+### Comportament operațional
+
+- Grantul durează 30 de zile. Tokenul de acces durează o oră. Reînnoirea rotește tokenurile fără a prelungi grantul. Autorizațiile cookie și Orgo nu sunt acceptate drept tokenuri MCP.
+- `tools/list` descrie catalogul pentru cont și conexiune. Accesul la resursă se verifică separat, inclusiv în momentul confirmării. Vezi [domeniile și acțiunile](../openspec/changes/add-member-mcp/design.md).
+- Fiecare scriere cere `requestKey`, un identificator unic de 8–100 caractere alfanumerice, cratimă sau underscore. La reîncercare, păstrează cheia și argumentele. Nu schimba cheia la o eroare de transport. `operatie_stare` consultă rezultatul pe conexiunea inițială.
+- `pending` cere confirmare, `running` înseamnă execuție în curs, `done` indică acceptarea de serviciul de domeniu. Livrările externe pot continua asincron. Pentru `uncertain`, verifică jurnalul și starea din modul înainte de altă operație. `failed`, `declined` și `expired` nu produc o nouă încercare automată.
+- Limita este de 90 de cereri MCP pe minut pe conexiune și instanță. Corpul JSON este limitat la 64 KiB. Jurnalul folosește tipul de entitate `MCP`. Argumentele temporare sunt eliminate la confirmare, refuz sau curățarea periodică după expirare.
+- Pentru oprire, setează `MCP_ENABLED=false` și repornește ambele servicii. Aceasta oprește accesul și nu șterge date de domeniu. Pentru retragerea definitivă, revocă și granturile înainte de reactivare. Dezactivarea singură nu le invalidează înainte de expirare.
+
+### Test izolat
+
+Pregătește o bază PostgreSQL locală dedicată, numită `mcp_test`, fără date reale. Configurează `MCP_TEST_DATABASE_URL` și `DATABASE_URL` spre aceeași bază pe `127.0.0.1`. Testul adaugă înregistrări sintetice. Pentru a include pagina de confirmare, setează `MCP_TEST_WEB=true` și instalează Chromium pentru Playwright.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --filter @scouts-cluj/parental-consent-schema build
+pnpm --filter api build
+node apps/api/dist/migrate.js
+pnpm --filter web build
+node apps/api/test/mcp.integration.cjs
+```
+
+Testul pornește serviciile pe porturile locale 36547 și 36548, cu sesiuni sintetice și fără autentificare externă. Verifică autorizarea, izolarea, idempotența, confirmările concurente, modificarea datelor după previzualizare, expirarea, încasarea și jurnalul, revocarea și suspendarea.

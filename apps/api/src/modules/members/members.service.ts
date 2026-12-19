@@ -152,8 +152,28 @@ export class MembersService {
     return { canManage, mandates, candidates };
   }
 
-  async admissionScope(user: CurrentUser, tx = this.em.fork()) {
+  async assistantScope(user: CurrentUser) {
+    const tx = this.em.fork();
     const ctx = await this.context(tx, user);
+    const central = ctx.admin || ctx.structureIds.length > 0;
+    const lead =
+      central ||
+      ctx.assignments.some((a) => a.role === 'chief' || a.role === 'leader');
+    return {
+      ...(await this.admissionScope(user, tx, ctx)),
+      edit:
+        lead || ctx.assignments.some((a) => a.role === 'helper' && a.canEdit),
+      fees: lead || ctx.assignments.some((a) => a.canSeeFees),
+      recordFees: lead,
+    };
+  }
+
+  async admissionScope(
+    user: CurrentUser,
+    tx = this.em.fork(),
+    snapshot?: Awaited<ReturnType<MembersService['context']>>,
+  ) {
+    const ctx = snapshot ?? (await this.context(tx, user));
     const account = await tx.findOneOrFail(User, { id: user.id });
     const global =
       !account.memberAccessDisabled &&

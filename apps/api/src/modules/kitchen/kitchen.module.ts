@@ -48,6 +48,6 @@ import { KitchenService } from './kitchen.service';
   ],
   controllers: [KitchenController],
   providers: [KitchenService, KitchenCalculationService, KitchenSeedService],
-  exports: [KitchenSeedService],
+  exports: [KitchenService, KitchenSeedService],
 })
 export class KitchenModule {}

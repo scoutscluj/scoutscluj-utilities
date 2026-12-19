@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import ProfileInformation from '$lib/profile/ProfileInformation.svelte';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import NotificationStatusIcon from '$lib/profile/NotificationStatusIcon.svelte';
@@ -47,11 +48,24 @@
 
 <ProfileInformation {user} feePaymentDue={data.feePaymentDue} />
 
+{#if data.mcpEnabled}
+	<a class="assistant-link" href={resolve('/profile/mcp')}
+		>Asistenți conectați <span aria-hidden="true">→</span></a
+	>
+{/if}
+
 <ProfileDocuments documents={data.adultDocuments} />
 
 <PersonalObjectives objectives={data.objectives} error={data.objectivesError} />
 
 <style>
+	.assistant-link {
+		display: inline-flex;
+		gap: 0.6rem;
+		padding: 12px 0;
+		color: var(--sc-link);
+		font-weight: 600;
+	}
 	.profile-header {
 		display: flex;
 		align-items: center;

@@ -22,6 +22,9 @@ const IMPLIED_ROLES: Record<UserRole, UserRole[]> = {
   ],
 };
 
+export const hasRole = (roles: UserRole[], required: UserRole) =>
+  roles.some((role) => IMPLIED_ROLES[role]?.includes(required));
+
 @Injectable()
 export class RolesGuard implements CanActivate {
   constructor(private readonly reflector: Reflector) {}
@@ -47,13 +50,7 @@ export class RolesGuard implements CanActivate {
     )
       return true;
 
-    const hasRole = requiredRoles.some((requiredRole) =>
-      userRoles.some((userRole) =>
-        IMPLIED_ROLES[userRole]?.includes(requiredRole),
-      ),
-    );
-
-    if (!hasRole) {
+    if (!requiredRoles.some((required) => hasRole(userRoles, required))) {
       throw new ForbiddenException('Insufficient role.');
     }
 

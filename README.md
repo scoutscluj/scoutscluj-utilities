@@ -4,6 +4,8 @@ Scouts Cluj Utilities is the operational platform for Scouts Cluj resources,
 activities, finance workflows, kitchen planning, notifications, and local
 administration.
 
+[Conectarea asistenților prin MCP](docs/mcp.md) descrie autorizarea, confirmarea și configurarea serverului.
+
 ## 🧱 Stack
 
 - pnpm 10 workspace with Turborepo

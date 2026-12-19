@@ -387,6 +387,32 @@ createServer(async (req, res) => {
 		}
 		return respond(res, {}, 404);
 	}
+	if (req.url === '/api/mcp/account' && req.method === 'POST') {
+		let raw = '';
+		for await (const chunk of req) raw += chunk;
+		const { action } = JSON.parse(raw);
+		if (action === 'authorize')
+			return respond(res, {
+				id: adultOwner,
+				name: 'ChatGPT',
+				destination: 'https://chatgpt.com',
+				write: true
+			});
+		if (action === 'preview')
+			return respond(res, {
+				id: adultOwner,
+				client: 'ChatGPT',
+				description: 'Actualizează articolul din inventar',
+				args: { name: 'Cort de 3 persoane', quantity: 6 },
+				summary: { quantity: 5 }
+			});
+		if (action === 'connections' && !profileOptions.failMcp)
+			return respond(res, {
+				url: 'https://resurse.scoutscluj.ro/api/mcp',
+				connections: profileOptions.connections ?? []
+			});
+		return respond(res, {}, 503);
+	}
 	if (req.url === '/api/personal-objectives') {
 		if (req.method === 'POST') {
 			let raw = '';

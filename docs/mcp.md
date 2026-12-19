@@ -2,7 +2,7 @@
 
 ## Pentru membri
 
-Deschide **Profil → Asistenți conectați** și copiază adresa afișată. În client adaugă un server MCP prin Streamable HTTP, cu OAuth. Pe domeniul centrului, adresa este `https://resurse.scoutscluj.ro/api/mcp`.
+Deschide **Profil → Asistenți conectați → Instrucțiuni și capacități**. Alege aplicația și apasă **Continuă** pentru a copia adresa sau comenzile. În **Ce poți face** găsești exemple de întrebări, iar în **Ajutor** poți afla cum schimbi sau retragi accesul. În client adaugă un server MCP prin Streamable HTTP, cu OAuth. Pe domeniul centrului, adresa este `https://resurse.scoutscluj.ro/api/mcp`.
 
 1. Conectează-te prin Orgo în fereastra deschisă de asistent. Verifică numele contului, aplicația și adresa de revenire. Refuză dacă nu ai inițiat conectarea.
 2. Alege **Doar citire** pentru consultare. **Citire și modificare** permite și crearea directă a obiectivelor personale și activităților planificate. Celelalte scrieri se aprobă separat.

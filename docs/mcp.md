@@ -24,9 +24,12 @@ Dacă organizația ta gestionează conectorii centralizat, administratorul adaug
 
 ### Exemple
 
+În **Ce poți face**, caută după acțiune sau subiect, inclusiv fără diacritice. Pentru fiecare exemplu vezi dacă asistentul citește date, face o modificare directă sau pregătește o cerere pe care trebuie să o confirmi. Catalogul prezintă toate posibilitățile, iar accesul efectiv depinde de rol și de permisiunile conexiunii.
+
 - „Ce activități avem luna viitoare și ce locuri sunt disponibile?”
 - „Adaugă-mi obiectivul Pregătire camp cu descrierea Verifică lista de materiale și termen 12 iulie 2030.”
 - „Arată-mi cotizațiile restante din unitatea mea, pentru perioada activă.”
+- „Parcurge toate paginile de cotizații din perioada activă a centrului. Separă sumele neachitate de cele plătite parțial și arată soldurile în lei.”
 - „Caută corturile din inventar și pregătește actualizarea cantității pentru articolul ales.”
 - „Din planul de mese al campului, adaugă necesarul rămas la lista de aprovizionare.”
 

@@ -45,7 +45,7 @@
 		flex: 1 1 200px;
 		user-select: all;
 		overflow-wrap: anywhere;
-		font-weight: 500;
+		font-weight: 400;
 		line-height: 1.45;
 	}
 	button {

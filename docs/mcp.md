@@ -13,10 +13,10 @@ Deschide **Profil → Asistenți conectați** și copiază adresa afișată. În
 
 - În ChatGPT adaugă un conector MCP cu OAuth și înregistrare automată (DCR). Pentru configurarea manuală folosește ID-ul public `chatgpt`. [Documentația OpenAI](https://developers.openai.com/plugins/build/auth)
 - În Claude adaugă un conector personalizat cu OAuth și „Automatic registration (DCR)” sau „Your own OAuth client” cu ID-ul `claude`, fără secret. [Documentația Claude](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
-- În Codex adaugă serverul din terminal. Dacă l-ai adăugat deja, rulează doar comanda de autentificare.
+- În Codex adaugă serverul din terminal. Dacă l-ai adăugat deja, rulează doar comanda de autentificare. Codex trimite automat parametrul OAuth `resource`.
 
 ```sh
-codex mcp add scoutscluj --url https://resurse.scoutscluj.ro/api/mcp --oauth-client-id codex --oauth-resource https://resurse.scoutscluj.ro/api/mcp
+codex mcp add scoutscluj --url https://resurse.scoutscluj.ro/api/mcp
 codex mcp login scoutscluj --scopes resurse.read,resurse.write
 ```
 

@@ -12,6 +12,110 @@ test.beforeEach(async ({ page, request }) => {
 	]);
 });
 
+test('assistant guide shows personal connections and walks through setup without making changes', async ({
+	page,
+	request,
+	context
+}) => {
+	const profile = (data: object) => request.post(`${api}/test/profile`, { data });
+	await profile({
+		adultDocuments: true,
+		connections: [
+			{
+				id: 'one',
+				client: 'Codex',
+				scope: 'resurse.read resurse.write',
+				expires: '2030-07-14T12:00:00Z'
+			},
+			{ id: 'two', client: 'Claude', scope: 'resurse.read', expires: '2030-07-12T12:00:00Z' }
+		]
+	});
+	await context.grantPermissions(['clipboard-write', 'clipboard-read']);
+	await page.goto('/profile');
+	const panel = page.getByRole('region', { name: 'Asistenți conectați' });
+	const docs = page.getByRole('region', { name: 'Documente adulți' });
+	await expect(panel).toContainText('Codex · Citire și modificare');
+	await expect(panel).toContainText('Claude · Doar citire');
+	await expect(panel.getByRole('link')).toHaveAttribute('href', '/profile/mcp');
+	const left = (await docs.boundingBox())!,
+		right = (await panel.boundingBox())!;
+	expect(right.x).toBeGreaterThanOrEqual(left.x + left.width);
+	expect(right.y).toBeCloseTo(left.y, 0);
+	const open = panel.getByRole('button', { name: 'Instrucțiuni și capacități' });
+	await open.click();
+	const guide = page.getByRole('dialog', { name: 'Instrucțiuni și capacități' });
+	const press = (name: string) => guide.getByRole('button', { name, exact: true }).click();
+	await expect(guide.getByText('Add custom MCP server')).toBeVisible();
+	for (const [client, expected] of [
+		['ChatGPT', 'Create as a plugin'],
+		['Claude', 'Automatic registration (DCR)'],
+		['Codex', 'codex mcp login scoutscluj'],
+		['Alt asistent', 'Streamable HTTP']
+	]) {
+		await press(client);
+		await press('Continuă');
+		await expect(guide).toContainText(expected);
+		if (client === 'ChatGPT') {
+			await press('Copiază adresa');
+			expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+				'https://resurse.scoutscluj.ro/api/mcp'
+			);
+		}
+		await press('Înapoi');
+	}
+	await page.setViewportSize({ width: 360, height: 720 });
+	await press('Claude');
+	const fits = async () =>
+		expect(
+			await guide.evaluate((el) =>
+				Array.from(el.querySelectorAll('div,nav,footer')).every(
+					(child) => child.scrollWidth <= child.clientWidth + 1
+				)
+			)
+		).toBe(true);
+	await fits();
+	await press('Continuă');
+	await fits();
+	await press('Continuă');
+	const picture = guide.getByRole('img');
+	await expect(guide.getByRole('link', { name: /Mărește imaginea/ })).toHaveAttribute(
+		'href',
+		/assistants\/acces.png$/
+	);
+	await expect
+		.poll(() => picture.evaluate((image: HTMLImageElement) => image.naturalWidth))
+		.toBeGreaterThan(0);
+	await fits();
+	await press('Continuă');
+	await expect(guide).toContainText('Copiază întrebarea');
+	await press('Vezi ce poți face');
+	await guide.getByText('Când trebuie să confirm o schimbare?').click();
+	await expect
+		.poll(() => picture.evaluate((image: HTMLImageElement) => image.naturalWidth))
+		.toBeGreaterThan(0);
+	await guide.getByText('Inventar și echipament').click();
+	await expect(guide.getByText('Caută corturile', { exact: false })).toBeVisible();
+	await press('Ajutor');
+	await fits();
+	await expect(guide.getByRole('link', { name: 'Gestionează accesul' })).toHaveAttribute(
+		'href',
+		'/profile/mcp'
+	);
+	await page.keyboard.press('Escape');
+	await expect(guide).toHaveCount(0);
+	await expect(open).toBeFocused();
+	await profile({ adultDocuments: false, connections: [] });
+	await page.reload();
+	await expect(docs).toHaveCount(0);
+	await expect(panel).toContainText('Nu ai asistenți conectați');
+	await profile({ failMcp: true });
+	await page.reload();
+	await expect(panel).toContainText('Conexiunile nu au putut fi încărcate');
+	await profile({ failMcp: false });
+	await panel.getByRole('button', { name: 'Încearcă din nou' }).click();
+	await expect(panel).toContainText('Nu ai asistenți conectați');
+});
+
 test('creates through a dialog and preserves the objective after reload', async ({
 	page,
 	request

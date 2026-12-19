@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
+	import ProfileAssistants from '$lib/profile/ProfileAssistants.svelte';
 	import ProfileInformation from '$lib/profile/ProfileInformation.svelte';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import NotificationStatusIcon from '$lib/profile/NotificationStatusIcon.svelte';
@@ -48,23 +48,26 @@
 
 <ProfileInformation {user} feePaymentDue={data.feePaymentDue} />
 
-{#if data.mcpEnabled}
-	<a class="assistant-link" href={resolve('/profile/mcp')}
-		>Asistenți conectați <span aria-hidden="true">→</span></a
-	>
-{/if}
-
-<ProfileDocuments documents={data.adultDocuments} />
+<div class:paired={data.mcp && data.adultDocuments?.eligible !== false}>
+	<ProfileDocuments documents={data.adultDocuments} />
+	{#if data.mcp}<ProfileAssistants {...data.mcp} />{/if}
+</div>
 
 <PersonalObjectives objectives={data.objectives} error={data.objectivesError} />
 
 <style>
-	.assistant-link {
-		display: inline-flex;
-		gap: 0.6rem;
-		padding: 12px 0;
-		color: var(--sc-link);
-		font-weight: 600;
+	.paired {
+		display: grid;
+		grid-template-columns: minmax(0, 2fr) minmax(270px, 1fr);
+		column-gap: 16px;
+	}
+	.paired :global(.adult-summary) {
+		max-width: none;
+	}
+	@media (max-width: 740px) {
+		.paired {
+			grid-template-columns: minmax(0, 1fr);
+		}
 	}
 	.profile-header {
 		display: flex;

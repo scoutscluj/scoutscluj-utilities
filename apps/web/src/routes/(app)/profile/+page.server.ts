@@ -1,3 +1,4 @@
+import { account, type Connection } from '$lib/server/mcp';
 import { env } from '$env/dynamic/private';
 import { fail, redirect } from '@sveltejs/kit';
 import { apiFetch } from '$lib/server/api';
@@ -28,20 +29,37 @@ const loadFeePaymentDue = async (token: string, orgoUserId?: number): Promise<bo
 	}
 };
 
-export const load: PageServerLoad = async ({ cookies, locals, depends }) => {
+export const load: PageServerLoad = async (event) => {
+	const { cookies, locals, depends, url } = event;
+	depends('app:mcp-connections');
 	depends('app:personal-objectives');
 	depends('app:adult-documents');
 	const token = cookies.get(SESSION_COOKIE_NAME);
 	if (!locals.user || !token) redirect(303, '/login?redirectTo=%2Fprofile');
 	const feePaymentDue = loadFeePaymentDue(token, locals.user.orgoConnection?.orgoUserId);
 	const adultDocuments = loadOwnDocuments(token);
+	const mcp =
+		env.MCP_ENABLED === 'true'
+			? account<{ url: string; connections: Connection[] }>(
+					event,
+					{ action: 'connections' },
+					AbortSignal.timeout(3500)
+				)
+					.then((info) => ({
+						url: info?.url ?? new URL('/api/mcp', url.origin).href,
+						connections:
+							info?.connections.map(({ client, scope, expires }) => ({ client, scope, expires })) ??
+							null
+					}))
+					.catch(() => ({ url: new URL('/api/mcp', url.origin).href, connections: null }))
+			: null;
 	try {
 		const response = await apiFetch('/api/personal-objectives', {
 			headers: { cookie: `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}` }
 		});
 		if (!response.ok) throw new Error('Objective list unavailable');
 		return {
-			mcpEnabled: env.MCP_ENABLED === 'true',
+			mcp: await mcp,
 			objectives: (await response.json()) as PersonalObjective[],
 			objectivesError: '',
 			feePaymentDue: await feePaymentDue,
@@ -49,7 +67,7 @@ export const load: PageServerLoad = async ({ cookies, locals, depends }) => {
 		};
 	} catch {
 		return {
-			mcpEnabled: env.MCP_ENABLED === 'true',
+			mcp: await mcp,
 			objectives: [] as PersonalObjective[],
 			objectivesError: 'Obiectivele nu au putut fi încărcate. Încearcă din nou.',
 			feePaymentDue: await feePaymentDue,

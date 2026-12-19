@@ -1,130 +1,165 @@
 <script lang="ts">
 	import { asset } from '$app/paths';
+	import { Search } from '@lucide/svelte';
 	import CopyText from './CopyText.svelte';
-	const topics = [
-		{
-			title: 'Profil și obiective personale',
-			read: 'Cere numele din profil, drepturile conexiunii și obiectivele tale cu termenele lor.',
-			direct: 'Poți adăuga un obiectiv personal cu titlu, descriere și termen.',
-			example: 'Arată-mi obiectivele din Resurse în ordinea termenelor.'
-		},
-		{
-			title: 'Calendar, sediu și regulamente',
-			read: 'Verifică evenimentele dintr-o perioadă, programul sediului și legăturile către statut și regulamente.',
-			example:
-				'Ce este în calendar în următoarele două săptămâni? Include și rezervările de la sediu.'
-		},
-		{
-			title: 'Activități și echipe',
-			read: 'Caută activități și vezi datele, locul, echipa și locurile disponibile.',
-			direct:
-				'Creează o activitate planificată, doar cu tine în echipă. Înscrierile rămân închise.',
-			confirm: 'Editează detaliile, schimbă echipa sau publică înscrierile.',
-			example: 'Ce activități avem luna viitoare și unde mai sunt locuri?'
-		},
-		{
-			title: 'Înscrieri, participanți și acorduri',
-			read: 'Vezi la ce te poți înscrie, propriile înscrieri, lista de participanți permisă și versiunile acordului parental.',
-			confirm:
-				'Înscrie-te ca adult în echipă, actualizează participarea sau modifică activitățile și echipamentul din acordul standard.',
-			limit: 'Pentru înscrierea unui copil, cere linkul și completează formularul în Resurse.',
-			example: 'La ce activități pot participa ca adult în echipă?'
-		},
-		{
-			title: 'Inventar și echipament',
-			read: 'Caută articole și verifică detalii, cantități și opțiunile din inventar.',
-			confirm: 'Adaugă, modifică sau șterge un articol. Verifică atent denumirea și cantitatea.',
-			example: 'Caută corturile din inventar și grupează-le după capacitate.'
-		},
-		{
-			title: 'Meniu și aprovizionare',
-			read: 'Caută ingrediente și rețete. Verifică meniul, necesarul și lista de cumpărături.',
-			confirm:
-				'Creează planul de mese, schimbă numărul de participanți, adaugă mese și rețete sau completează lista de aprovizionare.',
-			example: 'Pentru următorul camp, ce ingrediente mai lipsesc de pe lista de cumpărături?'
-		},
-		{
-			title: 'Cotizații și încasări',
-			read: 'Află ce ai de plătit. Persoanele responsabile pot consulta și situația membrilor sau a unei unități.',
-			confirm:
-				'Înregistrează o încasare, repartizează o sumă sau anulează o înregistrare prin stornare.',
-			limit: 'Plata cu cardul se face pe pagina de plată.',
-			example: 'Care este situația cotizațiilor mele? Arată sumele în lei.'
-		},
-		{
-			title: 'Documente financiare',
-			read: 'Consultă situația generală, documentele și istoricul lor.',
-			confirm: 'Schimbă starea documentului sau trimite-l către contabilitate.',
-			example: 'Ce documente financiare mai așteaptă verificarea?'
-		},
-		{
-			title: 'Membri, grupe și consiliu',
-			read: 'Caută membri din aria ta, consultă unitățile și mandatele din consiliu.',
-			confirm: 'Actualizează clasa unui membru sau mută-l în altă grupă.',
-			example: 'Ce unități sunt în centrul nostru și ce grupe au?'
-		},
-		{
-			title: 'Dosare pentru adulți, admiteri și Orgo',
-			read: 'Verifică starea dosarului tău. Cu drepturile necesare, poți consulta situația altor dosare, admiterile și sincronizările Orgo.',
-			confirm: 'Înregistrează o decizie de admitere sau reia o sincronizare permisă.',
-			limit: 'Încarcă și verifică actele originale în Resurse.',
-			example: 'Ce documente mai lipsesc din dosarul meu de adult?'
-		},
-		{
-			title: 'Notificări și jurnal',
-			read: 'Verifică notificările tale. Responsabilii pot vedea câți abonați ar primi mesajul și pot consulta jurnalul aplicației sau al unei activități.',
-			confirm:
-				'Trimite o notificare generală tuturor abonaților. Verifică textul și numărul de destinatari.',
-			example: 'Am notificările active? Pe câte dispozitive?'
-		}
-	];
+	import { searchTopics } from './catalog';
+
+	const labels = { read: 'Citire', direct: 'Modificare directă', confirm: 'Cu confirmare' };
+	let query = $state('');
+	const searching = $derived(!!query.trim());
+	const results = $derived(searchTopics(query));
+	const count = $derived(results.reduce((sum, topic) => sum + topic.examples.length, 0));
 </script>
 
 <h3>Ce poți cere asistentului</h3>
 <p>
-	Deschide un subiect și copiază o întrebare. Vezi doar datele permise de rolul tău în Resurse. Dacă
-	ai ales „Doar citire”, asistentul nu poate face modificări.
+	Alege o acțiune, copiază exemplul și adaptează-l înainte să îl trimiți. Ghidul include toate
+	acțiunile disponibile prin asistenți. Poți folosi doar ce permit rolul tău și accesul acordat
+	asistentului.
 </p>
-<details class="safety">
-	<summary>Când trebuie să confirm o schimbare?</summary>
-	<p>
-		Cu acces la modificări, doar crearea unui obiectiv personal și a unei activități planificate se
-		pot face direct. Pentru orice altă schimbare, asistentul îți dă un link valabil 10 minute.
-	</p>
-	<ol>
-		<li>Deschide linkul în Resurse. Simplul clic nu schimbă nimic.</li>
-		<li>
-			Compară datele actuale cu cele cerute. Verifică persoana, suma, cantitatea sau destinatarii.
-			Dacă ceva nu corespunde, apasă <strong>Refuz</strong>.
-		</li>
-		<li>
-			Apasă <strong>Confirm acțiunea</strong> doar dacă totul e corect. Revino în conversație și cere
-			starea cererii.
-		</li>
-	</ol>
-	<figure>
-		<a target="_blank" rel="noreferrer" href={asset('/assistants/confirmare.png')}
-			><img
-				src={asset('/assistants/confirmare.png')}
-				alt="Exemplu de confirmare a schimbării cantității din inventar de la cinci la șase corturi."
-			/>
-			Mărește imaginea</a
-		>
-		<figcaption>Exemplu de modificare pentru un articol din inventar.</figcaption>
-	</figure>
-</details>
-{#each topics as topic (topic.title)}
-	<details name="mcp-topic">
-		<summary>{topic.title}</summary>
-		<p>{topic.read}</p>
-		{#if topic.direct}<p><b>Direct, cu drept de modificare</b> · {topic.direct}</p>{/if}
-		{#if topic.confirm}<p><b>Cu confirmare în Resurse</b> · {topic.confirm}</p>{/if}
-		{#if topic.limit}<p>{topic.limit}</p>{/if}
-		<CopyText text={topic.example} label="Copiază întrebarea" />
+<div class="search">
+	<Search size={17} aria-hidden="true" />
+	<input
+		type="search"
+		aria-label="Caută în exemple"
+		placeholder="Caută, de exemplu, restanțe"
+		bind:value={query}
+	/>
+	<small role="status">{count} {count === 1 ? 'exemplu' : 'exemple'}</small>
+</div>
+{#if !searching}
+	<details class="safety">
+		<summary>Când trebuie să confirm o schimbare?</summary>
+		<p>
+			Cu acces la modificări, doar crearea unui obiectiv personal și a unei activități planificate
+			se pot face direct. Pentru orice altă schimbare, asistentul îți dă un link valabil 10 minute.
+		</p>
+		<ol>
+			<li>Deschide linkul în Resurse. Simplul clic nu schimbă nimic.</li>
+			<li>
+				Compară datele actuale cu cele cerute. Verifică persoana, suma, cantitatea sau destinatarii.
+				Dacă ceva nu corespunde, apasă <strong>Refuz</strong>.
+			</li>
+			<li>
+				Apasă <strong>Confirm acțiunea</strong> doar dacă totul e corect. Revino în conversație și cere
+				starea cererii.
+			</li>
+		</ol>
+		<figure>
+			<a target="_blank" rel="noreferrer" href={asset('/assistants/confirmare.png')}
+				><img
+					src={asset('/assistants/confirmare.png')}
+					alt="Exemplu de confirmare a schimbării cantității din inventar de la cinci la șase corturi."
+				/>
+				Mărește imaginea</a
+			>
+			<figcaption>Exemplu de modificare pentru un articol din inventar.</figcaption>
+		</figure>
 	</details>
+{/if}
+{#each results as topic (topic.title)}
+	<details name={searching ? undefined : 'mcp-topic'} open={searching}>
+		<summary>{topic.title} <small>({topic.examples.length})</small></summary>
+		{#if topic.note}<p class="note">{topic.note}</p>{/if}
+		{#each topic.examples as item (item.prompt)}
+			<section>
+				<div class="action">
+					<h4>{item.action}</h4>
+					<span class={item.mode}>{labels[item.mode]}</span>
+				</div>
+				<CopyText text={item.prompt} label="Copiază exemplul" />
+			</section>
+		{/each}
+	</details>
+{:else}
+	<p>
+		Nu am găsit exemple. Încearcă un singur cuvânt, cum ar fi „camp”, „cotizații” sau „inventar”.
+	</p>
 {/each}
 
 <style>
+	.search,
+	.action {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		justify-content: space-between;
+	}
+	.search {
+		position: sticky;
+		top: -20px;
+		z-index: 1;
+		background: var(--sc-surface-raised);
+		padding: 10px 0;
+		color: var(--sc-muted);
+	}
+	input {
+		min-width: 0;
+		flex: 1;
+		min-height: 44px;
+		background: var(--sc-surface);
+		border: 1px solid var(--sc-control-border);
+		border-radius: 8px;
+		padding: 8px 10px;
+		color: var(--sc-ink);
+		font: inherit;
+	}
+	input:focus-visible {
+		outline: 2px solid var(--sc-focus);
+		outline-offset: 2px;
+	}
+	small,
+	.note {
+		color: var(--sc-muted);
+		font-weight: 400;
+	}
+	.action {
+		flex-wrap: wrap;
+	}
+	section {
+		padding: 10px 0 6px;
+	}
+	h4 {
+		margin: 0;
+		line-height: 1.35;
+		font-size: 15px;
+		font-weight: 600;
+	}
+	span {
+		border-radius: 5px;
+		font-weight: 600;
+		padding: 2px 7px;
+		font-size: 12px;
+	}
+	.read {
+		background: var(--sc-success-soft);
+		color: var(--sc-success);
+	}
+	.direct {
+		background: var(--sc-accent-soft);
+		color: var(--sc-link);
+	}
+	.confirm {
+		background: var(--sc-warning-soft);
+		color: var(--sc-warning);
+	}
+	details {
+		scroll-margin-top: 70px;
+	}
+	@media (max-width: 680px) {
+		.search {
+			top: -14px;
+		}
+		.search :global(svg) {
+			display: none;
+		}
+		input {
+			font-size: 16px;
+		}
+		.search small {
+			font-size: 12px;
+		}
+	}
 	.safety {
 		color: var(--sc-ink);
 		background: var(--sc-accent-soft);

@@ -95,6 +95,20 @@ test('assistant guide shows personal connections and walks through setup without
 		.toBeGreaterThan(0);
 	await guide.getByText('Inventar și echipament').click();
 	await expect(guide.getByText('Caută corturile', { exact: false })).toBeVisible();
+	const search = guide.getByRole('searchbox', { name: 'Caută în exemple' });
+	await search.fill('restante');
+	const center = guide
+		.locator('section')
+		.filter({ hasText: 'Listează restanțele din tot centrul' });
+	await expect(center).toBeVisible();
+	await expect(guide.getByText('Găsește restanțele unei unități sau grupe')).toBeVisible();
+	await center.getByRole('button', { name: 'Copiază exemplul' }).click();
+	expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('au plătit parțial');
+	await fits();
+	await search.fill('stornare');
+	await expect(guide.getByText('Cu confirmare', { exact: true })).toBeVisible();
+	await search.clear();
+	await expect(guide.getByText('Inventar și echipament')).toBeVisible();
 	await press('Ajutor');
 	await fits();
 	await expect(guide.getByRole('link', { name: 'Gestionează accesul' })).toHaveAttribute(

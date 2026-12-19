@@ -161,13 +161,23 @@ The workflow:
 
 1. Installs dependencies.
 2. Verifies the API, typechecks the web app, and verifies the infra package.
-3. Builds ARM64 API and web Docker images.
-4. Pushes both images to ECR with the commit SHA and `latest` tags.
+3. Checks each service against the previous push revision. When the build inputs are unchanged, Buildx copies the previous commit's ECR manifest to the new commit and `latest` tags.
+4. Builds remaining images on a native ARM64 runner with separate API and web layer caches and publishes both tags to ECR.
 5. Sends `deploy/ec2-deploy.sh` to the EC2 host through Systems Manager.
 6. Runs database migrations from the new API image.
 7. Restarts the API and web containers bound to localhost only.
 8. Checks `http://127.0.0.1:3000/api/health` and
    `http://127.0.0.1:3001/health` on the host.
+
+Missing history, missing images or failed manifest copies fall back to a build.
+Run **Deploy production** manually on `main` to refresh both images and base
+layers without reuse, for example after an upstream security update. Keep
+the inputs in `deploy/reuse-images.sh` aligned with both Dockerfiles. Run
+`bash deploy/test-reuse-images.sh` to check the selection rules without AWS.
+
+Only the verification workflow cancels superseded runs for the same pull
+request. The full test suite runs for the latest revision. Manual checks
+and production deployments are independent of this cancellation rule.
 
 ## Runtime Logs
 

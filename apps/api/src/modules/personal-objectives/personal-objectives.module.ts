@@ -8,6 +8,7 @@ import { PersonalObjectivesService } from './personal-objectives.service';
 @Module({
   imports: [AuthModule, MikroOrmModule.forFeature([PersonalObjective])],
   controllers: [PersonalObjectivesController],
+  exports: [PersonalObjectivesService],
   providers: [PersonalObjectivesService],
 })
 export class PersonalObjectivesModule {}

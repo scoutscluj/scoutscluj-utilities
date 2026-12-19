@@ -2,6 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { json, raw, urlencoded } from 'express';
+import { mountOAuth } from './modules/mcp/mcp-oauth';
 import { AppModule } from './app.module';
 import { createApplicationLogger } from './config/logging.config';
 
@@ -55,6 +56,8 @@ async function bootstrap() {
     '/api/membership/stripe/notify',
     raw({ type: 'application/json', limit: '64kb' }),
   );
+  mountOAuth(app);
+  app.use('/api/mcp', json({ limit: '64kb', inflate: false }));
   app.use(json({ limit: DOCUMENT_UPLOAD_BODY_LIMIT }));
   app.use(urlencoded({ extended: true, limit: DOCUMENT_UPLOAD_BODY_LIMIT }));
   app.setGlobalPrefix('api');

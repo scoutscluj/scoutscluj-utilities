@@ -56,7 +56,14 @@ it('returns the actual worker build identifier to the page', async () => {
 	expect(worker.skipWaiting).toHaveBeenCalledOnce();
 });
 
-it.each(['/', '/info/calendar', '/sediu/orar', '/profile', '/admin/adult-documents'])(
+it.each([
+	'/',
+	'/info/calendar',
+	'/sediu/orar',
+	'/profile',
+	'/profile/mcp?operation=test',
+	'/admin/adult-documents'
+])(
 	'never restores a calendar HTML snapshot offline at %s and bypasses calendar data',
 	async (path) => {
 		vi.resetModules();

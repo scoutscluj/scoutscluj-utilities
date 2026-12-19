@@ -229,6 +229,20 @@ export class KitchenService {
     private readonly financeService: FinanceService,
   ) {}
 
+  // An assistant must not create a plan simply by inspecting an activity.
+  async inspectPlan(user: CurrentUser, activityId: number, manage = false) {
+    const activity = await this.getActivity(activityId);
+    this.ensureCanReadKitchen(user, activity);
+    if (manage) this.ensureCanManageKitchen(user, activity);
+    const plan = await this.plansRepository.findOne({ activityId });
+    if (!plan) return null;
+    const state = await this.loadPlanState(plan, activity);
+    return {
+      overview: this.serializeOverview(state),
+      events: this.serializeProcurementEvents(state),
+    };
+  }
+
   async getOverview(
     user: CurrentUser,
     activityId: number,

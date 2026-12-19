@@ -1,3 +1,4 @@
+import { McpModule } from './modules/mcp/mcp.module';
 import { Module } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
 import { CalendarsModule } from './modules/calendars/calendars.module';
@@ -47,6 +48,7 @@ import { StructuredExceptionLogger } from './common/logging/structured-exception
     PersonalObjectivesModule,
     AdultDocumentsModule,
     RegistrationModule,
+    McpModule,
   ],
   controllers: [AppController],
   providers: [

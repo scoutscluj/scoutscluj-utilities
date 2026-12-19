@@ -388,6 +388,8 @@ ${appHostName} {
 				request>headers>Cookie delete
 				request>headers>Proxy-Authorization delete
 				request>headers>Set-Cookie delete
+				request>headers>X-Mcp-Flow delete
+				resp_headers>Location delete
 				resp_headers>Set-Cookie delete
 			}
 		}
@@ -400,6 +402,8 @@ ${appHostName} {
 		Referrer-Policy "strict-origin-when-cross-origin"
 	}
 
+	reverse_proxy /.well-known/oauth-authorization-server 127.0.0.1:3000
+	reverse_proxy /.well-known/oauth-protected-resource/api/mcp 127.0.0.1:3000
 	reverse_proxy /api/* 127.0.0.1:3000
 	reverse_proxy 127.0.0.1:3001
 }

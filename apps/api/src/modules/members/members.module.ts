@@ -22,7 +22,12 @@ import { OrgoObjectsService } from './orgo-objects.service';
       MemberGuardian,
     ]),
   ],
-  exports: [MembersService, MemberOrgoService, 'MEMBER_ORGO_SERVICE'],
+  exports: [
+    AdmissionsService,
+    MembersService,
+    MemberOrgoService,
+    'MEMBER_ORGO_SERVICE',
+  ],
   controllers: [MembersController, AdmissionsController],
   providers: [
     MembersService,

@@ -253,6 +253,78 @@ export class MembershipService {
     );
   }
 
+  async accountingRecords(user: CurrentUser) {
+    this.staff(user);
+    const em = this.em.fork();
+    const [periods, obligations, receipts, allocations] = await Promise.all([
+      em.find(Period, {}, { orderBy: { startsOn: 'desc' } }),
+      em.find(Obligation, {}, { orderBy: { memberName: 'asc', id: 'asc' } }),
+      em.find(Receipt, {}, { orderBy: { createdAt: 'desc' } }),
+      em.find(Allocation, {}, { orderBy: { id: 'asc' } }),
+    ]);
+    const paid = new Map<string, number>();
+    for (const entry of allocations) {
+      if (!entry.reversed)
+        paid.set(
+          entry.obligationId,
+          (paid.get(entry.obligationId) ?? 0) + entry.amountBani,
+        );
+    }
+    return {
+      periods,
+      receipts,
+      allocations,
+      obligations: obligations.map((o) => ({
+        id: o.id,
+        memberName: o.memberName,
+        periodId: o.periodId,
+        totalBani: o.totalBani,
+        paidBani: (paid.get(o.id) ?? 0) + (o.nationalDirectBani ?? 0),
+      })),
+    };
+  }
+
+  async receiptPreview(user: CurrentUser, id: string) {
+    const em = this.em.fork();
+    const row = await em.findOneOrFail(Obligation, { id });
+    await this.feeAccess(em, user, row, true);
+    const period = await em.findOneOrFail(Period, { id: row.periodId });
+    return {
+      id,
+      memberName: row.memberName,
+      periodId: period.id,
+      period: period.name,
+      active: period.active,
+      totalBani: row.totalBani,
+      paidBani: await this.balance(em, id),
+    };
+  }
+
+  async personalBalances(user: CurrentUser) {
+    if (!user.orgoConnection?.orgoUserId) return [];
+    const em = this.em.fork();
+    const rows = await em.find(Obligation, {
+      orgoUserId: user.orgoConnection.orgoUserId,
+    });
+    const result: {
+      id: string;
+      period: string;
+      totalBani: number;
+      paidBani: number;
+    }[] = [];
+    for (const row of rows) {
+      const period = await em.findOneOrFail(Period, { id: row.periodId });
+      if (await collectionAllowed(em, row.orgoUserId, period.startsOn))
+        result.push({
+          id: row.id,
+          period: period.name,
+          totalBani: row.totalBani,
+          paidBani: await this.balance(em, row.id),
+        });
+    }
+    return result;
+  }
+
   private async feeAccess(
     em: EntityManager,
     user: CurrentUser,

@@ -39,6 +39,7 @@ import { PaymentCallbacksService } from './payment-callbacks.service';
     PaymentCallbacksService,
   ],
   exports: [
+    MembershipService,
     NetopiaService,
     StripeService,
     PaymentConfigurationService,

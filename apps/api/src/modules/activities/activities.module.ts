@@ -17,6 +17,7 @@ import { Activity } from './entities/activity.entity';
     MikroOrmModule.forFeature([Activity, FinancialDocument, User]),
   ],
   controllers: [ActivitiesController],
+  exports: [ActivitiesService],
   providers: [ActivitiesService],
 })
 export class ActivitiesModule {}

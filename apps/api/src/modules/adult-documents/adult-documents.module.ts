@@ -14,6 +14,7 @@ import { AdultDocumentsService } from './adult-documents.service';
     MikroOrmModule.forFeature([AdultDocument, AdultDocumentFile]),
   ],
   controllers: [AdultDocumentsController],
+  exports: [AdultDocumentsService],
   providers: [AdultDocumentsService],
 })
 export class AdultDocumentsModule {}

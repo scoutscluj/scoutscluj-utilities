@@ -598,7 +598,7 @@ async function main() {
       admissions: [part],
       requestKey: key(),
     };
-    const invalid = async (name, args) =>
+    const assertAdmissionRejected = async (name, args) =>
       assert(
         (
           await client.callTool({
@@ -607,7 +607,7 @@ async function main() {
           })
         ).isError,
       );
-    await invalid('adeziune_incasare', {
+    await assertAdmissionRejected('adeziune_incasare', {
       ...transfer,
       admissions: [part, part],
     });
@@ -636,7 +636,10 @@ async function main() {
       note: 'Test',
       requestKey: key(),
     };
-    await invalid('adeziune_alocare', { ...rest, amountBani: 2501 });
+    await assertAdmissionRejected('adeziune_alocare', {
+      ...rest,
+      amountBani: 2501,
+    });
     const applied = await call(client, 'adeziune_alocare', rest);
     assert.equal(applied.status, 'pending');
     await accept(applied);
@@ -648,7 +651,10 @@ async function main() {
       (await records('receipts')).find((r) => r.id === bank.id).availableBani,
       0,
     );
-    await invalid('adeziune_incasare', { ...transfer, reference: key() });
+    await assertAdmissionRejected('adeziune_incasare', {
+      ...transfer,
+      reference: key(),
+    });
     const events = (
       await pg.query(
         "select action,metadata from app_audit_entries where entity_id=$1 and entity_type='MCP' order by id",

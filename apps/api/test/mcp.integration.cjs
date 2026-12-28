@@ -243,14 +243,14 @@ async function main() {
     const reader = await open(read.tokens.access_token),
       client = await open(grant.tokens.access_token);
     const base = await client.listTools();
-    assert.equal(base.tools.length, 66);
+    assert.equal(base.tools.length, 67);
     assert(!base.tools.some((t) => t.name === 'dosare_adulti'));
     await pg.query('update users set central_member_admin=true where id=$1', [
       admin.id,
     ]);
     const { tools } = await client.listTools();
     console.log('Registered', tools.length, 'tools');
-    assert.equal(tools.length, 67);
+    assert.equal(tools.length, 68);
     const { RequestContext, MikroORM } = require('@mikro-orm/core');
     const { McpOperations } = require('../dist/modules/mcp/mcp-operations');
     const { McpOAuth } = require('../dist/modules/mcp/mcp-oauth');
@@ -309,6 +309,7 @@ async function main() {
     for (const name of [
       'cotizatii_unitate',
       'cotizatie_incasare',
+      'cotizatie_verifica_oncr',
       'adeziune_incasare',
       'adeziune_alocare',
       'cotizatii',
@@ -486,6 +487,34 @@ async function main() {
       "insert into membership_obligations(id,period_id,orgo_user_id,member_name,plan,total_bani,national_bani,verification_note,created_at) values($1,$2,$3,'Membru sintetic','normal',12000,5000,'test',now())",
       [obligationId, actualPeriod, admin.id],
     );
+    const {
+      OrgoNationalService,
+    } = require('../dist/modules/membership/orgo-national.service');
+    let checks = 0;
+    mod.get(OrgoNationalService).synchronize = async (
+      actor,
+      target,
+      allowCreate,
+    ) => {
+      assert.equal(actor, admin.id);
+      assert.equal(target.orgoUserId, admin.id);
+      assert.equal(allowCreate, false);
+      checks++;
+      return { state: 'unknown', message: 'test' };
+    };
+    const recheck = await call(client, 'cotizatie_verifica_oncr', {
+      obligationId,
+      requestKey: key(),
+    });
+    assert.equal(recheck.status, 'pending');
+    assert.equal(checks, 0);
+    assert(!(await other.account({ ...input, id: recheck.operationId })).ok);
+    assert.equal(
+      (await result(await admin.account({ ...input, id: recheck.operationId })))
+        .status,
+      'done',
+    );
+    assert.equal(checks, 1);
     const receipt = await call(client, 'cotizatie_incasare', {
       obligationId,
       receivedOn: '2031-02-01',
@@ -581,6 +610,15 @@ async function main() {
       );
     }
     assert.deepEqual(await entries(), [{ amount_bani: 12000 }]);
+    assert(
+      (
+        await client.callTool({
+          name: 'cotizatie_verifica_oncr',
+          arguments: { obligationId, requestKey: key() },
+        })
+      ).isError,
+    );
+    assert.equal(checks, 1);
     const records = async (view) =>
       (await call(client, 'cotizatii', { view, periodId: actualPeriod })).items;
     const member = async () =>

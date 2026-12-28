@@ -286,6 +286,11 @@ export const topics: Topic[] = [
 				'Compară încasările cu adeziunile și cotizațiile membrilor din Cluj și Florești. Separă sumele plătite direct la ONCR și arată soldul disponibil pentru fiecare virament.'
 			),
 			confirm(
+				'cotizatie_verifica_oncr',
+				'Reverifică plata națională în Orgo',
+				'Pentru membrul ales, verifică ce încasări sunt deja alocate cotizației. Dacă mai are de plată, pregătește reverificarea ONCR. După confirmare, recitește soldul și semnalează orice suprapunere.'
+			),
+			confirm(
 				'adeziune_incasare',
 				'Înregistrează un virament nou pentru adeziuni',
 				'Verifică dacă viramentul de 200 lei pentru două adeziuni a fost deja înregistrat. Identifică membrii, verifică tariful și pregătește o singură încasare cu două alocări de 100 lei dacă documentele le justifică.'

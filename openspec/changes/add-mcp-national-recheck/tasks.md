@@ -1,0 +1,2 @@
+- [x] Add a confirmed staff-only recheck with a single obligation target.
+- [x] Update access, preview and execution tests, the Romanian catalog and documentation.

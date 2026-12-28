@@ -33,7 +33,11 @@ Dacă organizația ta gestionează conectorii centralizat, administratorul adaug
 - „Caută corturile din inventar și pregătește actualizarea cantității pentru articolul ales.”
 - „Din planul de mese al campului, adaugă necesarul rămas la lista de aprovizionare.”
 
-Cele 67 de instrumente sunt disponibile în funcție de drepturile tale. De exemplu, consultarea dosarelor adulților cere dreptul specific de verificare a dosarelor. Permisiunile din Resurse rămân valabile la fiecare apel. Dacă un nume este ambiguu, alege mai întâi persoana sau activitatea exactă. Nu introduce acte, date medicale, numere de card, parole, tokenuri sau fotografii în conversație. Pentru înscrieri de beneficiari care cer răspunsuri private, deschide formularul din rezultatul instrumentului `inscriere_detalii`. Agentul poate iniția înscrierea proprie ca adult în echipă. Pentru acorduri, poate actualiza activitățile și echipamentul din formatul fix existent. Editorul vechi rămâne suspendat.
+Cele 68 de instrumente sunt disponibile în funcție de drepturile tale. De exemplu, consultarea dosarelor adulților cere dreptul specific de verificare a dosarelor. Permisiunile din Resurse rămân valabile la fiecare apel. Dacă un nume este ambiguu, alege mai întâi persoana sau activitatea exactă. Nu introduce acte, date medicale, numere de card, parole, tokenuri sau fotografii în conversație. Pentru înscrieri de beneficiari care cer răspunsuri private, deschide formularul din rezultatul instrumentului `inscriere_detalii`. Agentul poate iniția înscrierea proprie ca adult în echipă. Pentru acorduri, poate actualiza activitățile și echipamentul din formatul fix existent. Editorul vechi rămâne suspendat.
+
+### Reverificarea cotizației naționale
+
+Pentru o cotizație neachitată integral a unui membru activ, administratorul sau responsabilul financiar cu acces de scriere poate pregăti `cotizatie_verifica_oncr`. După confirmarea titularului, serviciul citește situația din Orgo și aplică regulile existente de reconciliere locală. Nu trimite bani și nu înregistrează o nouă plată în Orgo. Recitește soldul din `cotizatii` după operațiune. Finalizarea verificării nu garantează stingerea soldului.
 
 ### Adeziuni și viramente
 

@@ -147,6 +147,25 @@ export class FinanceTools {
         },
       );
       r.write(
+        'cotizatie_verifica_oncr',
+        'Reverifică în Orgo plata națională pentru o cotizație cu sold restant. Poate actualiza soldul local sau semnala o suprapunere. Nu inițiază plăți.',
+        { obligationId: uuid },
+        async ({ obligationId }) => {
+          const records = await m.accountingRecords(u);
+          const row = ensure(
+            records.obligations.find((o) => o.id === obligationId),
+          );
+          ensure(!row.inactive && row.paidBani < row.totalBani);
+          return {
+            summary: pick(row, obligationFields),
+            execute: async () => {
+              const { state } = await m.refreshNational(u, { obligationId });
+              return { state, success: state !== 'failed' };
+            },
+          };
+        },
+      );
+      r.write(
         'adeziune_incasare',
         'Înregistrează un virament nou pentru una sau mai multe adeziuni. Referință unică fără date bancare. Alocă ulterior soldul rămas.',
         {

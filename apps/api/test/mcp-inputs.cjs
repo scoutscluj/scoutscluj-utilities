@@ -41,6 +41,7 @@ module.exports = {
     note: 'test',
   },
   cotizatii: { view: 'obligations' },
+  cotizatie_verifica_oncr: { obligationId: uuid },
   adeziune_incasare: {
     amountBani: 5000,
     receivedOn: '2031-02-01',

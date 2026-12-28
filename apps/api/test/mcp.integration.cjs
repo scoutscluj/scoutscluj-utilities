@@ -243,14 +243,14 @@ async function main() {
     const reader = await open(read.tokens.access_token),
       client = await open(grant.tokens.access_token);
     const base = await client.listTools();
-    assert.equal(base.tools.length, 64);
+    assert.equal(base.tools.length, 66);
     assert(!base.tools.some((t) => t.name === 'dosare_adulti'));
     await pg.query('update users set central_member_admin=true where id=$1', [
       admin.id,
     ]);
     const { tools } = await client.listTools();
     console.log('Registered', tools.length, 'tools');
-    assert.equal(tools.length, 65);
+    assert.equal(tools.length, 67);
     const { RequestContext, MikroORM } = require('@mikro-orm/core');
     const { McpOperations } = require('../dist/modules/mcp/mcp-operations');
     const { McpOAuth } = require('../dist/modules/mcp/mcp-oauth');
@@ -309,6 +309,9 @@ async function main() {
     for (const name of [
       'cotizatii_unitate',
       'cotizatie_incasare',
+      'adeziune_incasare',
+      'adeziune_alocare',
+      'cotizatii',
       'dosare_adulti',
       'meniu',
       'admiteri',
@@ -578,6 +581,80 @@ async function main() {
       );
     }
     assert.deepEqual(await entries(), [{ amount_bani: 12000 }]);
+    const records = async (view) =>
+      (await call(client, 'cotizatii', { view, periodId: actualPeriod })).items;
+    const member = async () =>
+      (await records('obligations')).find((o) => o.id === obligationId);
+    const first = await member();
+    assert.equal(first.admissionPaid, false);
+    assert.equal(first.admissionExpectedBani, 5500);
+    assert(!('orgoUserId' in first));
+    const part = { obligationId, amountBani: 2500, expectedBani: 5000 };
+    const transfer = {
+      amountBani: 5000,
+      receivedOn: '2031-02-02',
+      reference: key(),
+      note: 'Tarif istoric test',
+      admissions: [part],
+      requestKey: key(),
+    };
+    const assertAdmissionRejected = async (name, args) =>
+      assert(
+        (
+          await client.callTool({
+            name,
+            arguments: { ...args, requestKey: key() },
+          })
+        ).isError,
+      );
+    await assertAdmissionRejected('adeziune_incasare', {
+      ...transfer,
+      admissions: [part, part],
+    });
+    const incoming = await call(client, 'adeziune_incasare', transfer);
+    assert.equal(incoming.status, 'pending');
+    assert.equal((await member()).admissionReceivedBani, 0);
+    const accept = async (op) =>
+      assert.equal(
+        (await result(await admin.account({ ...input, id: op.operationId })))
+          .status,
+        'done',
+      );
+    await accept(incoming);
+    const bank = (await records('receipts')).find(
+      (r) =>
+        r.method === 'bank' &&
+        r.amountBani === 5000 &&
+        r.availableBani === 2500,
+    );
+    assert.equal(bank.admissionBani, 2500);
+    assert(!('reference' in bank));
+    assert.equal((await member()).admissionPaid, false);
+    const rest = {
+      ...part,
+      receiptId: bank.id,
+      note: 'Test',
+      requestKey: key(),
+    };
+    await assertAdmissionRejected('adeziune_alocare', {
+      ...rest,
+      amountBani: 2501,
+    });
+    const applied = await call(client, 'adeziune_alocare', rest);
+    assert.equal(applied.status, 'pending');
+    await accept(applied);
+    const settled = await member();
+    assert.equal(settled.admissionPaid, true);
+    assert.equal(settled.admissionReceivedBani, 5000);
+    assert.equal(settled.paidBani, 12000);
+    assert.equal(
+      (await records('receipts')).find((r) => r.id === bank.id).availableBani,
+      0,
+    );
+    await assertAdmissionRejected('adeziune_incasare', {
+      ...transfer,
+      reference: key(),
+    });
     const events = (
       await pg.query(
         "select action,metadata from app_audit_entries where entity_id=$1 and entity_type='MCP' order by id",

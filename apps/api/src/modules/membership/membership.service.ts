@@ -256,13 +256,50 @@ export class MembershipService {
   async accountingRecords(user: CurrentUser) {
     this.staff(user);
     const em = this.em.fork();
-    const [periods, obligations, receipts, allocations] = await Promise.all([
+    const [
+      periods,
+      obligations,
+      receipts,
+      allocations,
+      admissions,
+      attempts,
+      members,
+    ] = await Promise.all([
       em.find(Period, {}, { orderBy: { startsOn: 'desc' } }),
       em.find(Obligation, {}, { orderBy: { memberName: 'asc', id: 'asc' } }),
-      em.find(Receipt, {}, { orderBy: { createdAt: 'desc' } }),
+      em.find(Receipt, {}, { orderBy: { createdAt: 'desc', id: 'asc' } }),
       em.find(Allocation, {}, { orderBy: { id: 'asc' } }),
+      em.find(AdmissionAllocation, { reversed: false }),
+      em.find(Checkout, { purpose: 'admission' }),
+      em.find(
+        ScoutMember,
+        { orgoId: { $ne: null } },
+        {
+          fields: [
+            'name',
+            'orgoId',
+            'structureId',
+            'structureConfirmed',
+            'status',
+          ],
+        },
+      ),
     ]);
+    const candidates = new Map(
+      this.buildAdmissionCandidates(
+        obligations,
+        members,
+        admissions,
+        attempts,
+        receipts,
+      ).map((c) => [c.orgoUserId, c]),
+    );
     const paid = new Map<string, number>();
+    const used = new Map<string, number>();
+    for (const a of [...allocations, ...admissions]) {
+      if (!a.reversed)
+        used.set(a.receiptId, (used.get(a.receiptId) ?? 0) + a.amountBani);
+    }
     for (const entry of allocations) {
       if (!entry.reversed)
         paid.set(
@@ -272,15 +309,43 @@ export class MembershipService {
     }
     return {
       periods,
-      receipts,
-      allocations,
-      obligations: obligations.map((o) => ({
-        id: o.id,
-        memberName: o.memberName,
-        periodId: o.periodId,
-        totalBani: o.totalBani,
-        paidBani: (paid.get(o.id) ?? 0) + (o.nationalDirectBani ?? 0),
+      receipts: receipts.map((r) => ({
+        id: r.id,
+        method: r.method,
+        periodId: r.periodId,
+        amountBani: r.amountBani,
+        refundedBani: r.refundedBani,
+        reviewRequired: r.reviewRequired,
+        receivedOn: r.receivedOn,
+        reference: r.reference,
+        admissionBani: admissions
+          .filter((a) => a.receiptId === r.id)
+          .reduce((sum, a) => sum + a.amountBani, 0),
+        availableBani:
+          r.checkoutId || r.reviewRequired
+            ? 0
+            : r.amountBani - r.refundedBani - (used.get(r.id) ?? 0),
       })),
+      allocations,
+      obligations: obligations.map((o) => {
+        const c = candidates.get(o.orgoUserId)!;
+        return {
+          id: o.id,
+          memberName: o.memberName,
+          periodId: o.periodId,
+          orgoUserId: o.orgoUserId,
+          structureId: c.structureId,
+          inactive: c.status !== 'active',
+          nationalDirectBani: o.nationalDirectBani ?? 0,
+          reviewState: o.reviewState,
+          admissionPaid: c.paid,
+          admissionBlocked: c.blocked,
+          admissionReceivedBani: c.receivedBani,
+          admissionExpectedBani: c.expectedBani,
+          totalBani: o.totalBani,
+          paidBani: (paid.get(o.id) ?? 0) + (o.nationalDirectBani ?? 0),
+        };
+      }),
     };
   }
 
@@ -1480,6 +1545,25 @@ export class MembershipService {
       this.em.find(Checkout, { purpose: 'admission' }),
       this.em.find(Receipt, {}),
     ]);
+    return this.buildAdmissionCandidates(
+      obligations,
+      members,
+      allocations,
+      attempts,
+      receipts,
+    );
+  }
+
+  private buildAdmissionCandidates(
+    obligations: Obligation[],
+    members: Pick<
+      ScoutMember,
+      'orgoId' | 'name' | 'status' | 'structureId' | 'structureConfirmed'
+    >[],
+    allocations: AdmissionAllocation[],
+    attempts: Checkout[],
+    receipts: Receipt[],
+  ) {
     const candidates = new Map<number, string>();
     for (const o of obligations) candidates.set(o.orgoUserId, o.memberName);
     for (const m of members) if (m.orgoId) candidates.set(m.orgoId, m.name);
@@ -1492,20 +1576,17 @@ export class MembershipService {
         allocations.filter((a) => a.orgoUserId === orgoUserId),
         receipts,
       );
+      const member = members.find((m) => m.orgoId === orgoUserId);
       return {
         orgoUserId,
         name,
-        inactive: isImportedInactive(
-          members.find((m) => m.orgoId === orgoUserId) ?? { status: 'active' },
-        ),
+        structureId: member?.structureId ?? null,
+        status: member?.status ?? null,
+        blocked: state.blocked,
+        inactive: isImportedInactive(member ?? { status: 'active' }),
         paid: state.paid,
         receivedBani: state.receivedBani,
-        expectedBani:
-          state.expectedBani ??
-          memberAdmissionTariff(
-            members.find((m) => m.orgoId === orgoUserId),
-            name,
-          ),
+        expectedBani: state.expectedBani ?? memberAdmissionTariff(member, name),
       };
     });
   }

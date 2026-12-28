@@ -237,7 +237,7 @@ export const topics: Topic[] = [
 		]
 	},
 	{
-		title: 'Cotizații și încasări',
+		title: 'Cotizații, adeziuni și încasări',
 		note: 'Poți consulta propriile sume. Responsabilii văd membrii din aria lor, iar administratorii și responsabilii financiari pot verifica întregul centru. Plata cu cardul se face pe pagina de plată.',
 		examples: [
 			read(
@@ -279,6 +279,21 @@ export const topics: Topic[] = [
 				'cotizatii',
 				'Urmărește repartizarea unei încasări',
 				'Ajută-mă să identific o încasare după dată și sumă. Arată-mi cum a fost repartizată între cotizații și ce alocări au fost stornate.'
+			),
+			read(
+				'cotizatii',
+				'Verifică adeziunile și plățile directe la ONCR',
+				'Compară încasările cu adeziunile și cotizațiile membrilor din Cluj și Florești. Separă sumele plătite direct la ONCR și arată soldul disponibil pentru fiecare virament.'
+			),
+			confirm(
+				'adeziune_incasare',
+				'Înregistrează un virament nou pentru adeziuni',
+				'Verifică dacă viramentul de 200 lei pentru două adeziuni a fost deja înregistrat. Identifică membrii, verifică tariful și pregătește o singură încasare cu două alocări de 100 lei dacă documentele le justifică.'
+			),
+			confirm(
+				'adeziune_alocare',
+				'Alocă bani dintr-un virament existent pentru adeziune',
+				'Verifică soldul viramentului și adeziunea membrului ales. Pregătește alocarea sumei disponibile pentru adeziune fără să dublezi încasarea.'
 			),
 			confirm(
 				'cotizatie_incasare',

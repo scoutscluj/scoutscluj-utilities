@@ -19,12 +19,51 @@ import {
 } from './tools';
 
 const documentFields = 'id activityId activityTitle status updatedAt createdAt';
-const obligationFields = 'id memberName periodId totalBani paidBani';
-const receiptFields = 'id periodId method amountBani receivedOn';
+const obligationFields =
+  'id memberName periodId totalBani paidBani nationalDirectBani reviewState structureId inactive admissionPaid admissionBlocked admissionExpectedBani admissionReceivedBani';
+const receiptFields =
+  'id periodId method amountBani receivedOn refundedBani admissionBani availableBani reviewRequired';
 const allocationFields = 'id receiptId obligationId amountBani reversed';
 const amountBani = id
   .max(100000000)
   .describe('Suma în bani, 100 bani = 1 leu.');
+const admission = {
+  obligationId: uuid.describe('Identifică membrul din evidența cotizațiilor.'),
+  amountBani,
+  expectedBani: amountBani
+    .optional()
+    .describe(
+      'Tariful integral documentat. Pentru tarif istoric explică diferența în notă.',
+    ),
+};
+const admissionSchema = z.strictObject(admission);
+type Records = Awaited<ReturnType<MembershipService['accountingRecords']>>;
+function admissionTarget(
+  records: Records,
+  input: z.infer<typeof admissionSchema>,
+) {
+  const row = ensure(
+    records.obligations.find((o) => o.id === input.obligationId),
+  );
+  ensure(!row.inactive && !row.admissionPaid && !row.admissionBlocked);
+  const expectedBani = input.expectedBani ?? row.admissionExpectedBani;
+  ensure(
+    expectedBani === row.admissionExpectedBani ||
+      (row.admissionReceivedBani === 0 &&
+        expectedBani === row.admissionExpectedBani - 500),
+  );
+  ensure(input.amountBani + row.admissionReceivedBani <= expectedBani);
+  return {
+    summary: pick(row, obligationFields),
+    periodId: row.periodId,
+    allocation: {
+      purpose: 'admission',
+      orgoUserId: row.orgoUserId,
+      amountBani: input.amountBani,
+      expectedBani,
+    },
+  };
+}
 @Injectable()
 export class FinanceTools {
   constructor(
@@ -65,7 +104,7 @@ export class FinanceTools {
     if (staff) {
       r.read(
         'cotizatii',
-        'Obligații pe perioade, încasări și alocări, în bani.',
+        'Obligații cu plăți ONCR și adeziuni pe viață, încasări cu sold manual disponibil și alocări de cotizații. Sume în bani.',
         {
           ...paging,
           view: z.enum(['periods', 'obligations', 'receipts', 'allocations']),
@@ -108,6 +147,82 @@ export class FinanceTools {
         },
       );
       r.write(
+        'adeziune_incasare',
+        'Înregistrează un virament nou pentru una sau mai multe adeziuni. Referință unică fără date bancare. Alocă ulterior soldul rămas.',
+        {
+          amountBani,
+          receivedOn: date,
+          reference: label,
+          note: label,
+          admissions: z.array(admissionSchema).min(1).max(10),
+        },
+        async ({ admissions, ...input }) => {
+          const records = await m.accountingRecords(u);
+          const targets = admissions.map((a) => admissionTarget(records, a));
+          const periodId = targets[0].periodId;
+          ensure(targets.every((t) => t.periodId === periodId));
+          ensure(
+            new Set(targets.map((t) => t.allocation.orgoUserId)).size ===
+              targets.length,
+          );
+          const allocated = targets.reduce(
+            (s, t) => s + t.allocation.amountBani,
+            0,
+          );
+          ensure(allocated <= input.amountBani);
+          ensure(
+            !records.receipts.some(
+              (r) => r.method === 'bank' && r.reference === input.reference,
+            ),
+          );
+          return {
+            summary: {
+              members: targets.map((t) => t.summary),
+              remainingBani: input.amountBani - allocated,
+            },
+            execute: () =>
+              m.bankReceipt(u, {
+                ...input,
+                method: 'bank',
+                periodId,
+                allocations: targets.map((t) => ({
+                  ...t.allocation,
+                  note: input.note,
+                })),
+              }),
+          };
+        },
+      );
+      r.write(
+        'adeziune_alocare',
+        'Alocă pentru adeziune din soldul unui virament existent, fără o încasare nouă.',
+        { ...admission, receiptId: uuid, note: label },
+        async (input) => {
+          const records = await m.accountingRecords(u);
+          const target = admissionTarget(records, input);
+          const receipt = ensure(
+            records.receipts.find((r) => r.id === input.receiptId),
+          );
+          ensure(
+            receipt.method === 'bank' &&
+              receipt.periodId === target.periodId &&
+              receipt.availableBani >= input.amountBani,
+          );
+          return {
+            summary: {
+              member: target.summary,
+              receipt: pick(receipt, receiptFields),
+            },
+            execute: () =>
+              m.allocateAdmission(u, {
+                ...target.allocation,
+                receiptId: receipt.id,
+                note: input.note,
+              }),
+          };
+        },
+      );
+      r.write(
         'cotizatie_alocare',
         'Alocă suma dintr-o încasare existentă.',
         { receiptId: uuid, obligationId: uuid, amountBani, note: label },
@@ -119,14 +234,16 @@ export class FinanceTools {
           const obligation = ensure(
             records.obligations.find((x) => x.id === input.obligationId),
           );
-          const used = records.allocations
-            .filter((x) => x.receiptId === receipt.id && !x.reversed)
-            .reduce((s, v) => s + v.amountBani, 0);
+          const used =
+            receipt.admissionBani +
+            records.allocations
+              .filter((x) => x.receiptId === receipt.id && !x.reversed)
+              .reduce((s, v) => s + v.amountBani, 0);
           return {
             summary: {
               receipt: pick(receipt, receiptFields),
               used,
-              obligation,
+              obligation: pick(obligation, obligationFields),
             },
             execute: () => m.allocate(u, input),
           };
@@ -146,10 +263,13 @@ export class FinanceTools {
           return {
             summary: {
               ...pick(allocation, allocationFields),
-              obligation: ensure(
-                records.obligations.find(
-                  (x) => x.id === allocation.obligationId,
+              obligation: pick(
+                ensure(
+                  records.obligations.find(
+                    (x) => x.id === allocation.obligationId,
+                  ),
                 ),
+                obligationFields,
               ),
             },
             execute: () => m.reverse(u, allocationId, { note }),

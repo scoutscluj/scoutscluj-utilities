@@ -33,7 +33,13 @@ Dacă organizația ta gestionează conectorii centralizat, administratorul adaug
 - „Caută corturile din inventar și pregătește actualizarea cantității pentru articolul ales.”
 - „Din planul de mese al campului, adaugă necesarul rămas la lista de aprovizionare.”
 
-Cele 65 de instrumente sunt disponibile în funcție de drepturile tale. De exemplu, consultarea dosarelor adulților cere dreptul specific de verificare a dosarelor. Permisiunile din Resurse rămân valabile la fiecare apel. Dacă un nume este ambiguu, alege mai întâi persoana sau activitatea exactă. Nu introduce acte, date medicale, numere de card, parole, tokenuri sau fotografii în conversație. Pentru înscrieri de beneficiari care cer răspunsuri private, deschide formularul din rezultatul instrumentului `inscriere_detalii`. Agentul poate iniția înscrierea proprie ca adult în echipă. Pentru acorduri, poate actualiza activitățile și echipamentul din formatul fix existent. Editorul vechi rămâne suspendat.
+Cele 67 de instrumente sunt disponibile în funcție de drepturile tale. De exemplu, consultarea dosarelor adulților cere dreptul specific de verificare a dosarelor. Permisiunile din Resurse rămân valabile la fiecare apel. Dacă un nume este ambiguu, alege mai întâi persoana sau activitatea exactă. Nu introduce acte, date medicale, numere de card, parole, tokenuri sau fotografii în conversație. Pentru înscrieri de beneficiari care cer răspunsuri private, deschide formularul din rezultatul instrumentului `inscriere_detalii`. Agentul poate iniția înscrierea proprie ca adult în echipă. Pentru acorduri, poate actualiza activitățile și echipamentul din formatul fix existent. Editorul vechi rămâne suspendat.
+
+### Adeziuni și viramente
+
+Administratorii și responsabilii financiari pot verifica în `cotizatii` situația fiecărei obligații, inclusiv suma plătită direct la ONCR (deja inclusă în suma plătită), structura și adeziunea unică, indiferent de perioadă. Absența dovezii adeziunii nu înseamnă automat datorie. La încasări, `admissionBani` arată alocările manuale de adeziune, iar `availableBani` indică soldul manual disponibil după restituiri și ambele tipuri de alocări. Sumele sunt în bani.
+
+Cu drept de scriere, aceiași utilizatori pot pregăti `adeziune_incasare` pentru un virament nou cu până la zece adeziuni sau `adeziune_alocare` pentru un virament existent. Selecția folosește ID-ul obligației din perioadă. Verifică data, suma și identitatea. Folosește o referință unică fără date bancare. Pentru tariful istoric cu 5 lei mai mic, indică explicit suma integrală în `expectedBani` și justifică diferența în notă. Alocă separat soldul destinat cotizației. Titularul confirmă fiecare operațiune în Resurse.
 
 ## Pentru administratori
 

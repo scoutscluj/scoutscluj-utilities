@@ -243,14 +243,14 @@ async function main() {
     const reader = await open(read.tokens.access_token),
       client = await open(grant.tokens.access_token);
     const base = await client.listTools();
-    assert.equal(base.tools.length, 67);
+    assert.equal(base.tools.length, 69);
     assert(!base.tools.some((t) => t.name === 'dosare_adulti'));
     await pg.query('update users set central_member_admin=true where id=$1', [
       admin.id,
     ]);
     const { tools } = await client.listTools();
     console.log('Registered', tools.length, 'tools');
-    assert.equal(tools.length, 68);
+    assert.equal(tools.length, 70);
     const { RequestContext, MikroORM } = require('@mikro-orm/core');
     const { McpOperations } = require('../dist/modules/mcp/mcp-operations');
     const { McpOAuth } = require('../dist/modules/mcp/mcp-oauth');
@@ -310,6 +310,8 @@ async function main() {
       'cotizatii_unitate',
       'cotizatie_incasare',
       'cotizatie_verifica_oncr',
+      'cotizatie_realocare',
+      'cotizatie_diagnostic',
       'adeziune_incasare',
       'adeziune_alocare',
       'cotizatii',
@@ -515,6 +517,134 @@ async function main() {
       'done',
     );
     assert.equal(checks, 1);
+    {
+      const old = key(),
+        active = key(),
+        source = key(),
+        target = key(),
+        checkout = key(),
+        payment = key(),
+        allocation = key();
+      const oldOrgo = 100000000 + admin.id * 2;
+      const {
+        ScoutMember,
+      } = require('../dist/modules/members/entities/member.entity');
+      const {
+        MembersService,
+      } = require('../dist/modules/members/members.service');
+      const {
+        MembershipService,
+      } = require('../dist/modules/membership/membership.service');
+      const {
+        MembershipObligation,
+      } = require('../dist/modules/membership/entities/membership.entity');
+      const directory = app.get(MembersService);
+      const em = app.get(MikroORM).em.fork();
+      await pg.query(
+        `insert into scout_members(id,orgo_id,name,status,birth_date,profile,created_at,updated_at)
+        values ($1,$3,'Test Dublură','inactive','2000-05-01','{}',now(),now()),($2,$4,'Test Dublura','active','2000-05-01','{}',now(),now())`,
+        [old, active, oldOrgo, oldOrgo + 1],
+      );
+      await pg.query(
+        `insert into membership_obligations(id,period_id,orgo_user_id,member_name,plan,total_bani,national_bani,verification_note,created_at)
+        values ($1,$3,$4,'Test Dublură','normal',12000,5000,'test',now()),($2,$3,$5,'Test Dublura','normal',12000,5000,'test',now())`,
+        [source, target, actualPeriod, oldOrgo, oldOrgo + 1],
+      );
+      await pg.query(
+        `insert into membership_checkouts(id,token_hash,period_id,obligation_id,identifier,identifier_kind,plan,amount_bani,provider,environment,state,terms_version,terms_accepted_at,created_at)
+        values ($1,$2,$3,$4,'test','orgo','normal',12000,'netopia','sandbox','succeeded','test',now(),now())`,
+        [checkout, key(), actualPeriod, source],
+      );
+      await pg.query(
+        `insert into membership_receipts(id,period_id,checkout_id,amount_bani,method,received_on,note,reference,created_at)
+        values ($1,$2,$3,12000,'card','2031-02-01','test',$4,now())`,
+        [payment, actualPeriod, checkout, key()],
+      );
+      await pg.query(
+        `insert into membership_allocations(id,receipt_id,obligation_id,amount_bani,note,created_at)
+        values ($1,$2,$3,12000,'test',now())`,
+        [allocation, payment, source],
+      );
+      const paidTwice = () =>
+        app.get(MembershipService).paidPredecessor(em.fork(), row);
+      const row = await em.findOneOrFail(MembershipObligation, { id: target });
+      assert.equal(await paidTwice(), true);
+      const tryRefresh = async () =>
+        em.fork().transactional(async (tx) => {
+          const m = await tx.findOneOrFail(ScoutMember, { id: old });
+          await directory.applyOrgoStatus(tx, m, 'active');
+          return m.status;
+        });
+      assert.equal(await tryRefresh(), 'review');
+      await pg.query("update scout_members set status='inactive' where id=$1", [
+        old,
+      ]);
+      const pair = { allocationId: allocation, targetObligationId: target };
+      const check = () => call(client, 'cotizatie_diagnostic', pair);
+      const info = await check();
+      assert.deepEqual(info.blockers, []);
+      assert.equal(info.statusChanges[0].to, 'review');
+      await pg.query(
+        'update membership_receipts set review_required=true where id=$1',
+        [payment],
+      );
+      assert((await check()).blockers.length);
+      await pg.query(
+        'update membership_receipts set review_required=false where id=$1',
+        [payment],
+      );
+      await pg.query(
+        "update scout_members set birth_date='2000-05-02' where id=$1",
+        [active],
+      );
+      assert((await check()).blockers.length);
+      await pg.query(
+        "update scout_members set birth_date='2000-05-01' where id=$1",
+        [active],
+      );
+      assert.doesNotMatch(JSON.stringify(info), /2000-05-01|tokenHash|cardId/);
+      const args = { ...pair, note: 'Test', requestKey: key() };
+      const proposal = await call(client, 'cotizatie_realocare', args);
+      const live = async () =>
+        (
+          await pg.query(
+            'select obligation_id,amount_bani from membership_allocations where receipt_id=$1 and not reversed',
+            [payment],
+          )
+        ).rows;
+      assert.equal(proposal.status, 'pending');
+      assert.deepEqual(await live(), [
+        { obligation_id: source, amount_bani: 12000 },
+      ]);
+      assert(!(await other.account({ ...input, id: proposal.operationId })).ok);
+      assert.equal(
+        (
+          await result(
+            await admin.account({ ...input, id: proposal.operationId }),
+          )
+        ).status,
+        'done',
+      );
+      assert.equal(
+        (await call(client, 'cotizatie_realocare', args)).operationId,
+        proposal.operationId,
+      );
+      assert.deepEqual(await live(), [
+        { obligation_id: target, amount_bani: 12000 },
+      ]);
+      assert.equal(
+        (
+          await pg.query(
+            'select id from membership_receipts where checkout_id=$1',
+            [checkout],
+          )
+        ).rowCount,
+        1,
+      );
+      assert.equal(await tryRefresh(), 'inactive');
+      assert.equal(await paidTwice(), false);
+      assert((await check()).blockers.length);
+    }
     const receipt = await call(client, 'cotizatie_incasare', {
       obligationId,
       receivedOn: '2031-02-01',

@@ -79,6 +79,25 @@ export class FinanceTools {
     const staff =
       hasRole(u.roles, UserRole.Admin) ||
       hasRole(u.roles, UserRole.FinanceManager);
+    if (hasRole(u.roles, UserRole.Admin)) {
+      const pair = { allocationId: uuid, targetObligationId: uuid };
+      r.read(
+        'cotizatie_diagnostic',
+        'Compară alocarea existentă cu fișa activă și verifică dacă plata poate fi realocată.',
+        pair,
+        (input) => m.diagnoseReassignment(u, input),
+      );
+      r.write(
+        'cotizatie_realocare',
+        'Realocă integral plata cu cardul pe fișa activă. Păstrează fișa înlocuită ca istoric inactiv, fără transfer de acces.',
+        { ...pair, note: label },
+        async (input) => {
+          const summary = await m.diagnoseReassignment(u, input);
+          ensure(!summary.blockers.length);
+          return { summary, execute: () => m.reassignCard(u, input, summary) };
+        },
+      );
+    }
     if (staff || recordFees)
       r.write(
         'cotizatie_incasare',

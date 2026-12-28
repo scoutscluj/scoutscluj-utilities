@@ -285,6 +285,16 @@ export const topics: Topic[] = [
 				'Verifică adeziunile și plățile directe la ONCR',
 				'Compară încasările cu adeziunile și cotizațiile membrilor din Cluj și Florești. Separă sumele plătite direct la ONCR și arată soldul disponibil pentru fiecare virament.'
 			),
+			read(
+				'cotizatie_diagnostic',
+				'Compară două fișe Orgo',
+				'Verifică dacă o plată cu cardul de pe fișa inactivă poate fi realocată pe fișa activă. Arată-mi datele plății și eventualele blocaje.'
+			),
+			confirm(
+				'cotizatie_realocare',
+				'Realocă plata pe fișa activă',
+				'Pregătește realocarea integrală a încasării existente și păstrarea fișei vechi ca istoric inactiv. După confirmare verifică ambele solduri.'
+			),
 			confirm(
 				'cotizatie_verifica_oncr',
 				'Reverifică plata națională în Orgo',

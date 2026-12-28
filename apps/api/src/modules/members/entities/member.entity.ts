@@ -69,6 +69,7 @@ export const ScoutMember = defineEntity({
     id: id(),
     orgoId: p.integer().nullable().unique(),
     accountId: p.integer().nullable().unique(),
+    supersededById: p.uuid().nullable(),
     localAccessEnabled: p.boolean().default(false),
     localAccessGrantedAt: p.datetime().nullable(),
     localAccessGrantedBy: p.integer().nullable(),

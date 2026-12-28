@@ -3,6 +3,7 @@ import type { OrgoTokenService } from '../auth/orgo-token.service';
 import { orgoPlan } from '../membership/orgo-fee-plan';
 import { feePriceReference } from './orgo-sync';
 import { memberBio } from './orgo-bio';
+import { activeTwin } from './orgo-identity';
 import {
   equalValue,
   flattenFields,
@@ -491,6 +492,8 @@ export class MemberOrgoService {
       await tx.execute('select pg_advisory_xact_lock(19102026)');
       await this.requireLocalAccessAdmin(user, tx);
       let m = await tx.findOne(ScoutMember, { orgoId: preview.orgoId });
+      if (m?.supersededById)
+        throw new ConflictException('Fișa a fost înlocuită.');
       if (m?.localAccessEnabled)
         throw new ConflictException('Persoana are deja acces local aprobat.');
       if (!m) {
@@ -652,6 +655,7 @@ export class MemberOrgoService {
       await tx.execute('select pg_advisory_xact_lock(9212026)');
       await tx.execute('select pg_advisory_xact_lock(19102026)');
       let member = await tx.findOne(ScoutMember, { orgoId });
+      if (member?.supersededById) return null;
       if (
         Number(object(raw.localCenter).id) !== this.settings().center &&
         !member?.localAccessEnabled
@@ -1137,6 +1141,7 @@ export class MemberOrgoService {
             name = typeof rawName === 'string' ? rawName.trim() : '';
           if (!name) throw new BadGatewayException('Membru Orgo fără nume.');
           let m = await tx.findOne(ScoutMember, { orgoId });
+          if (m?.supersededById) continue;
           if (!m) {
             // Never merge a provisional identity by a shared name/email.
             if (
@@ -1169,14 +1174,21 @@ export class MemberOrgoService {
               category,
               categoryReview: !category,
               profile: emptyProfile(),
-              status:
-                raw.status ===
-                (this.config.get<string>('ORGO_ACTIVE_STATUS') ?? 'ACTIVE')
-                  ? 'active'
-                  : 'review',
-              remote: {},
+              birthDate:
+                typeof raw.dateBirth === 'string' &&
+                /^\d{4}-\d{2}-\d{2}/.test(raw.dateBirth)
+                  ? raw.dateBirth.slice(0, 10)
+                  : null,
+              status: 'review',
+              remote: { cardId: raw.cardId ?? null },
               lastProgressionYear: targetYear(new Date()),
             });
+            if (
+              raw.status ===
+                (this.config.get<string>('ORGO_ACTIVE_STATUS') ?? 'ACTIVE') &&
+              !(await activeTwin(tx, m))
+            )
+              m.status = 'active';
             if (category) {
               const unit = await tx.findOne(ScoutUnit, {
                 fixed: true,
@@ -1298,6 +1310,7 @@ export class MemberOrgoService {
     m.orgoBase = result.base;
     m.orgoConflicts = {};
     this.projectProfile(m);
+    m.remote = { ...m.remote, cardId: raw.cardId ?? null };
     const statusJobs = await tx.find(
       MemberSync,
       {
@@ -1901,6 +1914,7 @@ export class MemberOrgoService {
           { populate: ['user'] },
         );
         let member = await tx.findOne(ScoutMember, { orgoId: Number(r.id) });
+        if (member?.supersededById) continue;
         const newlyImported = !member;
         if (!member) {
           // Never automatically merge a provisional local identity by name or shared email.
@@ -1938,6 +1952,10 @@ export class MemberOrgoService {
             remote: fields,
             lastProgressionYear: targetYear(new Date()),
           });
+          if (member.status === 'active' && (await activeTwin(tx, member))) {
+            member.status = 'review';
+            conflicts++;
+          }
           await tx.flush();
           added++;
         } else {
@@ -1980,7 +1998,7 @@ export class MemberOrgoService {
         member.orgoBase = result.base;
         member.orgoConflicts = result.conflicts;
         this.projectProfile(member);
-        if (newlyImported)
+        if (newlyImported && member.status === 'active')
           await this.applyImportedRoles(tx, member, r, user.id);
       }
       tx.create(AuditEntry, {

@@ -1,5 +1,6 @@
 import { hasCouncilAccess, validOrganizationMandates } from './council-access';
 import { admissionEvidence } from '../membership/admission-ledger';
+import { activeTwin } from './orgo-identity';
 import {
   profileFields,
   readonlyFields,
@@ -333,7 +334,9 @@ export class MembersService {
   }
 
   async applyOrgoStatus(tx: EntityManager, m: ScoutMember, status: string) {
+    if (m.supersededById) return;
     if (m.status === status && status === 'active') return;
+    if (status === 'active' && (await activeTwin(tx, m))) status = 'review';
     let changed = m.status !== status;
     const wasInactive = m.status !== 'active';
     if (status !== 'active') {
@@ -759,7 +762,7 @@ export class MembersService {
     const ctx = await this.context(this.em, user);
     const all = await this.em.find(
       ScoutMember,
-      memberId ? { id: memberId } : {},
+      memberId ? { id: memberId } : { supersededById: null },
       { orderBy: { name: 'asc' } },
     );
     if (memberId && !all.length)
@@ -1742,6 +1745,8 @@ export class MembersService {
         account.memberAccessDisabled = true;
       }
     } else if (action === 'reactivate') {
+      if (m.supersededById)
+        throw new ConflictException('Fișa a fost înlocuită.');
       const unitId = b.unitId ? stringValue(b.unitId) : null,
         groupId = b.groupId ? stringValue(b.groupId) : null;
       const destination = await this.unit(tx, unitId, groupId);

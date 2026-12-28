@@ -42,6 +42,12 @@ module.exports = {
   },
   cotizatii: { view: 'obligations' },
   cotizatie_verifica_oncr: { obligationId: uuid },
+  cotizatie_diagnostic: { allocationId: uuid, targetObligationId: uuid },
+  cotizatie_realocare: {
+    allocationId: uuid,
+    targetObligationId: uuid,
+    note: 'Test',
+  },
   adeziune_incasare: {
     amountBani: 5000,
     receivedOn: '2031-02-01',

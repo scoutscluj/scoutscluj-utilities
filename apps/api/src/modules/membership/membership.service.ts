@@ -1,4 +1,6 @@
 import type { MemberOrgoService } from '../members/orgo.service';
+import { identityEvidence } from '../members/orgo-identity';
+import { hasRole } from '../auth/guards/roles.guard';
 import { RequestContext } from '@mikro-orm/core';
 import { MembersService } from '../members/members.service';
 import {
@@ -762,6 +764,30 @@ export class MembershipService {
       allocations.reduce((sum, item) => sum + item.amountBani, 0) +
       (obligation?.nationalDirectBani ?? 0)
     );
+  }
+
+  private async paidPredecessor(em: EntityManager, row: Obligation) {
+    const active = await em.findOne(ScoutMember, { orgoId: row.orgoUserId });
+    if (!active || active.status !== 'active') return false;
+    const matches = await em.find(ScoutMember, {
+      status: { $ne: 'active' },
+      orgoId: { $ne: null },
+      structureId: active.structureId,
+      $or: [
+        { unitId: active.unitId },
+        ...(active.birthDate ? [{ birthDate: active.birthDate }] : []),
+      ],
+    });
+    const ids = matches
+      .filter((old) => identityEvidence(old, active).compatible)
+      .map((old) => old.orgoId!);
+    if (!ids.length) return false;
+    for (const old of await em.find(Obligation, {
+      periodId: row.periodId,
+      orgoUserId: { $in: ids },
+    }))
+      if ((await this.balance(em, old.id)) > 0) return true;
+    return false;
   }
 
   private async rosterPreviewFor(period: Period, members: OrgoRosterMember[]) {
@@ -1754,7 +1780,11 @@ export class MembershipService {
       throw new NotFoundException(
         'Membrul nu este eligibil pentru plată în această perioadă.',
       );
-    if (obligation.reviewState)
+    if (
+      obligation.reviewState ||
+      (purpose === 'membership' &&
+        (await this.paidPredecessor(this.em, obligation)))
+    )
       throw new NotFoundException(
         'Cotizația acestui membru necesită verificare înainte de plată.',
       );
@@ -2544,6 +2574,10 @@ export class MembershipService {
           );
         if (obligation.periodId !== periodId)
           throw new BadRequestException('Perioade diferite.');
+        if (await this.paidPredecessor(em, obligation))
+          throw new ConflictException(
+            'Există o plată pe o fișă inactivă. Verifică alocarea existentă.',
+          );
         const alreadyPaid = await this.balance(em, obligationId);
         if (alreadyPaid + amountBani > obligation.totalBani)
           throw new BadRequestException(
@@ -2711,6 +2745,194 @@ export class MembershipService {
       amountBani,
     });
     return allocation;
+  }
+
+  private async reassignment(
+    em: EntityManager,
+    user: CurrentUser,
+    allocationId: string,
+    targetObligationId: string,
+  ) {
+    if (!hasRole(user.roles, UserRole.Admin)) throw new ForbiddenException();
+    const allocation = await em.findOneOrFail(Allocation, {
+      id: uuid(allocationId),
+    });
+    const source = await em.findOneOrFail(Obligation, {
+      id: allocation.obligationId,
+    });
+    const target = await em.findOneOrFail(Obligation, {
+      id: uuid(targetObligationId),
+    });
+    const old = await em.findOneOrFail(ScoutMember, {
+      orgoId: source.orgoUserId,
+    });
+    const active = await em.findOneOrFail(ScoutMember, {
+      orgoId: target.orgoUserId,
+    });
+    const receipt = await em.findOneOrFail(Receipt, {
+      id: allocation.receiptId,
+    });
+    const checkout = receipt.checkoutId
+      ? await em.findOneOrFail(Checkout, { id: receipt.checkoutId })
+      : null;
+    const period = await em.findOneOrFail(Period, { id: target.periodId });
+    const evidence = identityEvidence(old, active);
+    const pair = { obligationId: { $in: [source.id, target.id] } };
+    const sourcePaid = await this.balance(em, source.id);
+    const targetPaid = await this.balance(em, target.id);
+    const blockers: string[] = [];
+    if (
+      !evidence.compatible ||
+      old.id === active.id ||
+      old.status === 'active' ||
+      old.supersededById ||
+      old.localAccessEnabled ||
+      active.status !== 'active' ||
+      !(await collectionAllowed(em, target.orgoUserId, period.startsOn))
+    )
+      blockers.push('Identități incompatibile sau statut neeligibil');
+    if (
+      source.periodId !== target.periodId ||
+      receipt.periodId !== target.periodId ||
+      source.reviewState ||
+      target.reviewState ||
+      sourcePaid !== allocation.amountBani ||
+      targetPaid !== 0 ||
+      target.totalBani !== allocation.amountBani ||
+      source.totalBani !== allocation.amountBani
+    )
+      blockers.push('Perioadă, sold sau verificare financiară');
+    if (
+      allocation.reversed ||
+      receipt.refundedBani ||
+      receipt.reviewRequired ||
+      receipt.method !== 'card' ||
+      receipt.amountBani !== allocation.amountBani ||
+      (await receiptAllocated(em, receipt.id)) !== allocation.amountBani ||
+      !checkout ||
+      checkout.obligationId !== source.id ||
+      checkout.periodId !== source.periodId ||
+      checkout.amountBani !== receipt.amountBani ||
+      checkout.purpose !== 'membership' ||
+      checkout.state !== 'succeeded' ||
+      checkout.reviewRequired
+    )
+      blockers.push('Încasare sau alocare neeligibilă');
+    if (await em.count(Item, pair)) blockers.push('Există decont ONCR');
+    if (
+      await em.count(Checkout, {
+        ...pair,
+        purpose: 'membership',
+        state: { $in: ['starting', 'pending', 'unknown'] },
+      })
+    )
+      blockers.push('Există plăți în curs');
+    const row = (m: ScoutMember, o: Obligation, paidBani: number) => ({
+      memberId: m.id,
+      memberName: m.name,
+      orgoId: m.orgoId,
+      status: m.status,
+      revision: m.revision,
+      remoteStatus:
+        typeof m.remote?.status === 'string' ? m.remote.status : null,
+      memberCreated: m.createdAt.toISOString(),
+      orgoCreated: o.orgoCreatedAt?.toISOString() ?? null,
+      obligationId: o.id,
+      obligationCreated: o.createdAt.toISOString(),
+      totalBani: o.totalBani,
+      paidBani,
+      reviewState: o.reviewState,
+    });
+    const history = await em.find(
+      AuditEntry,
+      {
+        entityType: 'Member',
+        entityId: { $in: [old.id, active.id] },
+        action: 'members.orgo-status',
+      },
+      { orderBy: { id: 'desc' }, limit: 6 },
+    );
+    const summary = {
+      statusChanges: history.map((event) => ({
+        memberId: event.entityId,
+        at: event.createdAt.toISOString(),
+        from: event.metadata.from,
+        to: event.metadata.to,
+      })),
+      recordedAt: receipt.createdAt.toISOString(),
+      source: row(old, source, sourcePaid),
+      target: row(active, target, targetPaid),
+      evidence,
+      allocationId,
+      receiptId: receipt.id,
+      amountBani: allocation.amountBani,
+      receivedOn: receipt.receivedOn,
+      provider: checkout?.provider,
+      paymentState: checkout?.state,
+      identifierKind: checkout?.identifierKind,
+      checkoutCreated: checkout?.createdAt.toISOString(),
+      periodId: period.id,
+      blockers,
+      effect:
+        'Realocarea încasării și păstrarea fișei vechi ca istoric inactiv. Conturile și rolurile rămân separate.',
+    };
+    return { summary, allocation, old, active };
+  }
+
+  async diagnoseReassignment(
+    user: CurrentUser,
+    input: { allocationId: string; targetObligationId: string },
+  ) {
+    return (
+      await this.reassignment(
+        this.em.fork(),
+        user,
+        input.allocationId,
+        input.targetObligationId,
+      )
+    ).summary;
+  }
+
+  async reassignCard(
+    user: CurrentUser,
+    input: { allocationId: string; targetObligationId: string; note: string },
+    expected: unknown,
+  ) {
+    const note = text(input.note, 2000);
+    return this.em.fork().transactional(async (em) => {
+      await em.execute('select pg_advisory_xact_lock(9212026)');
+      await em.execute('select pg_advisory_xact_lock(19102026)');
+      const { summary, allocation, old, active } = await this.reassignment(
+        em,
+        user,
+        input.allocationId,
+        input.targetObligationId,
+      );
+      if (
+        summary.blockers.length ||
+        JSON.stringify(summary) !== JSON.stringify(expected)
+      )
+        throw new ConflictException('Realocarea necesită o nouă verificare.');
+      allocation.reversed = true;
+      old.supersededById = active.id;
+      old.revision++;
+      old.updatedAt = new Date();
+      await em.flush();
+      const replacement = await this.allocateFeeWithin(em, user, {
+        receiptId: allocation.receiptId,
+        obligationId: input.targetObligationId,
+        amountBani: allocation.amountBani,
+        note,
+      });
+      this.audit(em, user.id, 'allocation.reversed', allocation.id, {
+        reason: note,
+        replacementId: replacement.id,
+        receiptId: allocation.receiptId,
+        fromMember: old.id,
+        toMember: active.id,
+      });
+      return { success: true, id: replacement.id };
+    });
   }
 
   async reverse(user: CurrentUser, id: string, input: unknown) {
@@ -3157,7 +3379,11 @@ export class MembershipService {
             'ID-ul nu corespunde unui membru eligibil din Centrul Local Cluj.',
           );
       }
-      if (obligation.reviewState)
+      if (
+        obligation.reviewState ||
+        (purpose === 'membership' &&
+          (await this.paidPredecessor(em, obligation)))
+      )
         throw new ConflictException(
           'Cotizația necesită verificare financiară înainte de plată.',
         );

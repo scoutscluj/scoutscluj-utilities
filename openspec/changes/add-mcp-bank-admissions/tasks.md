@@ -1,0 +1,2 @@
+- [ ] Expose staff-only evidence and confirmed bank admission operations.
+- [ ] Test access, confirmation and shared balances. Update examples and documentation.

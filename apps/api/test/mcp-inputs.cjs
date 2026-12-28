@@ -41,6 +41,19 @@ module.exports = {
     note: 'test',
   },
   cotizatii: { view: 'obligations' },
+  adeziune_incasare: {
+    amountBani: 5000,
+    receivedOn: '2031-02-01',
+    reference: 'test',
+    note: 'test',
+    admissions: [{ obligationId: uuid, amountBani: 5000, expectedBani: 5000 }],
+  },
+  adeziune_alocare: {
+    obligationId: uuid,
+    amountBani: 2500,
+    receiptId: uuid,
+    note: 'test',
+  },
   cotizatie_alocare: {
     obligationId: uuid,
     receiptId: uuid,

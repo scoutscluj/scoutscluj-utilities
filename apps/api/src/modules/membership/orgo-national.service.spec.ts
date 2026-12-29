@@ -78,6 +78,50 @@ function fixture() {
 }
 
 describe('national ORGO marking', () => {
+  it('distinguishes an exact unpaid period from incomplete evidence without submitting', async () => {
+    const f = fixture();
+    const check = () => f.service.inspect(1, target, false);
+    await expect(check()).resolves.toMatchObject({
+      evidence: {
+        reason: 'unpaid',
+        orgoPaidBani: 0,
+        orgoDueBani: 15000,
+        intervalId: unpaid.intervalId,
+      },
+    });
+    for (const [changes, reason] of [
+      [{ paid: null }, 'invalid_amount'],
+      [{ paid: 0.001 }, 'invalid_amount'],
+      [{ unpaid: 100 }, 'amount_mismatch'],
+      [{ exempt: true }, 'exempt'],
+      [{ status: 'refunded' }, 'refunded'],
+      [{ status: 'paid' }, 'status_mismatch'],
+      [{ isPending: true }, 'pending'],
+    ] as const) {
+      f.setPeriod({ ...unpaid, ...changes });
+      await expect(check()).resolves.toMatchObject({ evidence: { reason } });
+    }
+    expect(f.post).not.toHaveBeenCalled();
+  });
+  it('uses only delegated GETs on explicit comparison and keeps private data out', async () => {
+    const f = fixture();
+    f.setPeriod({
+      ...unpaid,
+      status: 'paid',
+      paid: '150.00',
+      unpaid: 0,
+      reference: 'private',
+    });
+    const check = await f.service.inspect(1, target, true);
+    expect(check).toMatchObject({
+      state: 'synced',
+      evidence: { reason: 'paid', orgoPaidBani: 15000 },
+    });
+    expect(JSON.stringify(check)).not.toContain('private');
+    expect(f.request).toHaveBeenCalledTimes(4);
+    expect(f.read).not.toHaveBeenCalled();
+    expect(f.post).not.toHaveBeenCalled();
+  });
   it('deduplicates only concurrent reads and reads again on the next request', async () => {
     const f = fixture();
     await Promise.all([

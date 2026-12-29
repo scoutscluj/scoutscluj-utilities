@@ -295,6 +295,16 @@ export const topics: Topic[] = [
 				'Realocă plata pe fișa activă',
 				'Realocă integral încasarea existentă pe fișa activă și păstrează fișa veche ca istoric inactiv. Apoi verifică ambele solduri.'
 			),
+			read(
+				'cotizatie_situatie_oncr',
+				'Consultă perioada și sumele din Orgo',
+				'Verifică perioada națională, suma achitată și suma datorată la ONCR, fără să modifici soldul local.'
+			),
+			direct(
+				'cotizatie_accepta_baza',
+				'Acceptă tariful de bază achitat',
+				'Pentru membrul ales, dacă tariful de bază este acoperit și rămân exact 5 lei de procesare, ajustează cotizația cu motivul indicat și verifică soldul.'
+			),
 			direct(
 				'cotizatie_verifica_oncr',
 				'Reverifică plata națională în Orgo',

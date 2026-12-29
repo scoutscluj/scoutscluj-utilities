@@ -21,6 +21,7 @@ const unpaid = {
   isPending: false,
 };
 function fixture() {
+  const catalog: Record<string, unknown>[] = [];
   let period: Record<string, unknown> = { ...unpaid };
   let extraPeriods: Record<string, unknown>[] = [];
   const member = {
@@ -46,7 +47,8 @@ function fixture() {
             { settingFeatures: { fees: { productUuid: 'product-1' } } },
           ],
         };
-      if (path.includes('/products/')) return { id: 'product-1' };
+      if (path.includes('/products/'))
+        return { id: 'product-1', productPrices: catalog };
       if (path.includes('/fee-history/')) return [period, ...extraPeriods];
       throw new Error('Unexpected request');
     },
@@ -64,6 +66,7 @@ function fixture() {
   );
   return {
     service,
+    catalog,
     post,
     request,
     read,
@@ -191,6 +194,67 @@ describe('national ORGO marking', () => {
     intervals: [],
     intervalGroups: [],
   };
+  it('resolves a compact price against its unique catalog entry and rejects conflicts', async () => {
+    const f = fixture();
+    f.setPeriod(annual);
+    Object.assign(f.member.feeTenantProductPrice, { currency: null });
+    f.catalog.push(
+      { '@id': '/api/v1/product_prices/7', currency: { code: 'ron' } },
+      { id: 8, currency: 'EUR' },
+    );
+    await expect(
+      f.service.synchronize(1, target, false),
+    ).resolves.toMatchObject({
+      state: 'synced',
+      evidence: { currencySource: 'catalog_price' },
+    });
+    f.member.feeTenantProductPrice.currency = 'EUR';
+    await expect(
+      f.service.synchronize(1, target, false),
+    ).resolves.toMatchObject({
+      state: 'unknown',
+      evidence: { currencySource: 'conflict' },
+    });
+    f.catalog.push({ id: 7, currency: 'RON' });
+    await expect(
+      f.service.synchronize(1, target, false),
+    ).resolves.toMatchObject({ state: 'unknown' });
+    expect(f.post).not.toHaveBeenCalled();
+  });
+  it('only recognizes complete annual coverage for the exact ONCR plan when currency is absent', async () => {
+    const f = fixture();
+    Object.assign(f.member.feeTenantProductPrice, {
+      currency: null,
+      name: 'Fam 2',
+    });
+    const family = { ...target, amountBani: 7500 };
+    const year = { ...annual, paid: 75 };
+    f.setPeriod(year);
+    await expect(
+      f.service.synchronize(1, family, false),
+    ).resolves.toMatchObject({
+      state: 'synced',
+      evidence: { currencySource: 'annual_plan' },
+    });
+    for (const delta of [
+      { paid: 150 },
+      { paid: 50, unpaid: 25 },
+      { paidMonths: 11 },
+      { unpaidMonths: 1 },
+      { currency: 'EUR' },
+      { exempt: true },
+    ]) {
+      f.setPeriod({ ...year, ...delta });
+      await expect(
+        f.service.synchronize(1, family, false),
+      ).resolves.toMatchObject({ state: 'unknown' });
+    }
+    f.setPeriod({ ...year, paid: 0, unpaid: 75 });
+    await expect(f.service.synchronize(1, family, true)).resolves.toMatchObject(
+      { state: 'failed' },
+    );
+    expect(f.post).not.toHaveBeenCalled();
+  });
   it('reads the live annual aggregate contract and maps the legacy local year without writing', async () => {
     const f = fixture();
     f.setPeriod(annual);

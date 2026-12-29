@@ -1,5 +1,7 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { orgoPlan } from './orgo-fee-plan';
+import { BASELINE_PLANS } from './membership.rules';
 import {
   OrgoTokenService,
   OrgoRequestRejectedException,
@@ -52,12 +54,97 @@ export type NationalResult = {
   message: string;
 };
 
+function currencyCode(value: unknown): string | null {
+  if (value == null || value === '') return null;
+  if (typeof value === 'object' && !Array.isArray(value)) {
+    const raw = object(value);
+    return (
+      currencyCode(raw.code ?? raw.isoCode ?? raw.alpha3 ?? raw['@id']) ??
+      'invalid'
+    );
+  }
+  if (typeof value !== 'string') return 'invalid';
+  const iso = value
+    .trim()
+    .toUpperCase()
+    .replace(/^\/API\/V1\/CURRENCIES\//, '');
+  if (iso === 'LEI') return 'RON';
+  return /^[A-Z]{3}$/.test(iso) ? iso : 'invalid';
+}
+
+function priceId(price: Record<string, unknown>) {
+  const reference = price.id ?? price['@id'];
+  return typeof reference === 'string' || typeof reference === 'number'
+    ? String(reference).replace(/^\/api\/v1\/product_prices\//, '')
+    : null;
+}
+
+function readCurrency(
+  price: Record<string, unknown>,
+  product: Record<string, unknown>,
+  period: Record<string, unknown>,
+  expectedBani: number,
+  intervalId: string,
+) {
+  const id = priceId(price);
+  const catalog =
+    Array.isArray(product.productPrices) && id
+      ? product.productPrices
+          .filter(
+            (entry): entry is Record<string, unknown> =>
+              !!entry && typeof entry === 'object' && !Array.isArray(entry),
+          )
+          .filter((entry) => priceId(entry) === id)
+      : [];
+  if (catalog.length > 1) return { currency: null, source: 'ambiguous_price' };
+  const fields = [
+    ['member_price', price],
+    ['period', period],
+    ['catalog_price', catalog[0]],
+    ['product', product],
+  ] as const;
+  let currency: string | null = null,
+    source = 'missing';
+  for (const [key, field] of fields) {
+    if (!field) continue;
+    for (const raw of [field.currency, field.currencyCode]) {
+      const code = currencyCode(raw);
+      if (!code) continue;
+      if (code === 'invalid' || (currency && code !== currency))
+        return { currency: null, source: 'conflict' };
+      if (!currency) {
+        currency = code;
+        source = key;
+      }
+    }
+  }
+  if (currency) return { currency, source };
+  // An annual ONCR aggregate can omit the currency on its compact price.
+  // Recognize only full-year coverage at the configured plan's exact local
+  // RON tariff. Never use this evidence for partial credit or external writes.
+  const plan = orgoPlan(price) ?? orgoPlan(catalog[0]);
+  const year = Number(intervalId.slice(0, 4));
+  if (
+    plan &&
+    BASELINE_PLANS[plan].nationalBani === expectedBani &&
+    intervalId === `${year}-10-01_${year + 1}-09-30` &&
+    period.paidMonths === 12 &&
+    period.unpaidMonths === 0 &&
+    amount(period.paid) === expectedBani / 100 &&
+    amount(period.unpaid) === 0 &&
+    (!catalog[0] || !orgoPlan(catalog[0]) || orgoPlan(catalog[0]) === plan)
+  )
+    return { currency: 'RON', source: 'annual_plan' };
+  return { currency: null, source };
+}
+
 // Expose only normalized, non-identifying fields from the unique annual interval.
 function nationalEvidence(
   period: Record<string, unknown>,
   currency: unknown,
   expectedBani: number,
   intervalId: string,
+  currencySource: string,
 ) {
   const inBani = (value: unknown) => {
     const n = amount(value);
@@ -105,6 +192,7 @@ function nationalEvidence(
   };
   return {
     intervalId,
+    currencySource,
     expectedBani,
     orgoPaidBani: paid,
     orgoDueBani: due,
@@ -241,6 +329,54 @@ export class OrgoNationalService {
         intervalId = String(periods[0].intervalId);
         return periods[0];
       };
+      const period = await readPeriod();
+      if (!allowCreate) {
+        const { currency, source } = readCurrency(
+          price,
+          product,
+          period,
+          target.amountBani,
+          intervalId!,
+        );
+        const evidence = nationalEvidence(
+          period,
+          currency,
+          target.amountBani,
+          intervalId!,
+          source,
+        );
+        switch (evidence.reason) {
+          case 'pending':
+            return {
+              state: 'pending_approval',
+              evidence,
+              message:
+                'Înregistrarea există în ORGO și așteaptă aprobarea organizației naționale.',
+            };
+          case 'paid':
+            return {
+              state: 'synced',
+              evidence,
+              message: `Cotizație ORGO confirmată pentru ${intervalId?.replace('_', '–')}.`,
+            };
+          case 'partial':
+            return {
+              state: 'partially_paid',
+              paidBani: evidence.orgoPaidBani!,
+              evidence,
+              message: 'Plată națională parțială confirmată în Orgo.',
+            };
+          default:
+            return {
+              state: 'unknown',
+              evidence,
+              message:
+                evidence.reason === 'unpaid'
+                  ? 'Orgo indică zero lei achitați pentru perioada verificată.'
+                  : 'Plata nu este încă confirmată în ORGO. Verifică istoricul înainte de o nouă trimitere.',
+            };
+        }
+      }
       const result = (
         period: Record<string, unknown>,
       ): NationalResult | null => {
@@ -265,49 +401,9 @@ export class OrgoNationalService {
             state: 'synced',
             message: `Cotizație ORGO confirmată pentru ${intervalId?.replace('_', '–')}.`,
           };
-        // A partial read is credit only, never permission to create a payment.
-        if (
-          !allowCreate &&
-          (period.status === undefined || period.status === 'short') &&
-          price.currency === 'RON' &&
-          paid !== null &&
-          paid > 0 &&
-          unpaid !== null &&
-          unpaid > 0 &&
-          Math.round((paid + unpaid) * 100) === target.amountBani
-        )
-          return {
-            state: 'partially_paid',
-            paidBani: Math.round(paid * 100),
-            message: 'Plată națională parțială confirmată în Orgo.',
-          };
         return null;
       };
-      const period = await readPeriod();
       const existing = result(period);
-      if (!allowCreate) {
-        const evidence = nationalEvidence(
-          period,
-          price.currency,
-          target.amountBani,
-          intervalId!,
-        );
-        if (
-          existing &&
-          (existing.state === 'pending_approval' ||
-            evidence.reason === 'paid' ||
-            evidence.reason === 'partial')
-        )
-          return { ...existing, evidence };
-        return {
-          state: 'unknown',
-          evidence,
-          message:
-            evidence.reason === 'unpaid'
-              ? 'Orgo indică zero lei achitați pentru perioada verificată.'
-              : 'Plata nu este încă confirmată în ORGO. Verifică istoricul înainte de o nouă trimitere.',
-        };
-      }
       if (existing) return existing;
       if (
         period.exempt ||

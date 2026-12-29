@@ -40,6 +40,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { CurrentUser } from '../users/users.types';
 import { UserRole } from '../users/entities/user-role.enum';
 import { AuditEntry } from '../audit/entities/audit-entry.entity';
+import { operationContext } from '../audit/operation-context';
 import {
   MembershipAllocation as Allocation,
   MembershipCheckout as Checkout,
@@ -538,11 +539,19 @@ export class MembershipService {
           o.reviewState = 'national_overlap';
           o.reviewReason =
             'Național confirmat în Orgo; verifică suprapunerea cu încasările sau transferurile existente.';
-          this.audit(em, user?.id, 'national.overlap', o.id);
+          this.audit(em, user?.id, 'national.overlap', o.id, {
+            beforeState: null,
+            afterState: o.reviewState,
+          });
         }
         await em.flush();
         return { state: 'review', message: o.reviewReason };
       }
+      const before = {
+        totalBani: o.totalBani,
+        paidBani: centerPaid + (o.nationalDirectBani ?? 0),
+        reviewState: o.reviewState,
+      };
       if (resolvingOverlap) {
         o.reviewState = null;
         o.reviewReason = null;
@@ -557,6 +566,12 @@ export class MembershipService {
         message: checked.message,
       });
       this.audit(em, user?.id, 'national.imported', o.id, {
+        before,
+        after: {
+          totalBani: o.totalBani,
+          paidBani: centerPaid + creditBani!,
+          reviewState: o.reviewState,
+        },
         nationalBani: creditBani,
         periodId: o.periodId,
         ...(publishedMatch && { centerPaid, targetTotal, resolvingOverlap }),
@@ -680,7 +695,7 @@ export class MembershipService {
         action: `membership.${action}`,
         entityType: 'membership',
         entityId: id,
-        metadata,
+        metadata: { ...metadata, ...operationContext.getStore() },
       }),
     );
   }
@@ -1691,6 +1706,8 @@ export class MembershipService {
       }))
         c.reviewRequired = true;
     this.audit(em, user.id, 'admission.allocated', allocation.id, {
+      beforeBani: state.receivedBani,
+      afterBani: state.receivedBani + amountBani,
       receiptId,
       orgoUserId,
       amountBani,
@@ -2545,6 +2562,7 @@ export class MembershipService {
     return this.mutate(async (em) => {
       const period = await em.findOneOrFail(Period, { id: periodId });
       let previousTotalBani: number | undefined;
+      let beforeBani = 0;
       if (obligationId) {
         const obligation = await em.findOneOrFail(
           Obligation,
@@ -2579,6 +2597,7 @@ export class MembershipService {
             'Există o plată pe o fișă inactivă. Verifică alocarea existentă.',
           );
         const alreadyPaid = await this.balance(em, obligationId);
+        beforeBani = alreadyPaid;
         if (alreadyPaid + amountBani > obligation.totalBani)
           throw new BadRequestException(
             'Suma depășește restul de plată al membrului.',
@@ -2641,6 +2660,8 @@ export class MembershipService {
         em.persist(allocation);
         await em.flush();
         this.audit(em, user.id, 'receipt.allocated', allocation.id, {
+          beforeBani,
+          afterBani: beforeBani + amountBani,
           receiptId: receipt.id,
           obligationId,
           amountBani,
@@ -2722,10 +2743,8 @@ export class MembershipService {
       receipt.amountBani - receipt.refundedBani
     )
       throw new BadRequestException('Alocarea depășește suma încasată.');
-    if (
-      (await this.balance(em, obligationId)) + amountBani >
-      obligation.totalBani
-    )
+    const beforeBani = await this.balance(em, obligationId);
+    if (beforeBani + amountBani > obligation.totalBani)
       throw new BadRequestException(
         'Alocarea depășește cotizația. Excedentul rămâne nealocat.',
       );
@@ -2740,6 +2759,8 @@ export class MembershipService {
     receipt.reviewRequired = false;
     await em.flush();
     this.audit(em, user.id, 'receipt.allocated', allocation.id, {
+      beforeBani,
+      afterBani: beforeBani + amountBani,
       receiptId,
       obligationId,
       amountBani,
@@ -2925,6 +2946,8 @@ export class MembershipService {
         note,
       });
       this.audit(em, user.id, 'allocation.reversed', allocation.id, {
+        beforeBani: summary.source.paidBani,
+        afterBani: summary.source.paidBani - allocation.amountBani,
         reason: note,
         replacementId: replacement.id,
         receiptId: allocation.receiptId,
@@ -2943,12 +2966,17 @@ export class MembershipService {
       const allocation = await em.findOneOrFail(Allocation, { id });
       if (allocation.reversed)
         throw new ConflictException('Alocare deja anulată.');
+      const beforeBani = await this.balance(em, allocation.obligationId);
       allocation.reversed = true;
       const item = await em.findOne(Item, {
         obligationId: allocation.obligationId,
       });
       if (item) item.orgoState = 'correction_required';
-      this.audit(em, user.id, 'allocation.reversed', id, { reason: note });
+      this.audit(em, user.id, 'allocation.reversed', id, {
+        reason: note,
+        beforeBani,
+        afterBani: beforeBani - allocation.amountBani,
+      });
       await em.flush();
       await this.publishCurrentPrices(em, await this.paymentSettings(em));
       return { success: true };

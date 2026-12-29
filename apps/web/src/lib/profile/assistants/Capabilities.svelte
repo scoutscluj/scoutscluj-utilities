@@ -31,8 +31,9 @@
 	<details class="safety">
 		<summary>Când trebuie să confirm o schimbare?</summary>
 		<p>
-			Cu acces la modificări, doar crearea unui obiectiv personal și a unei activități planificate
-			se pot face direct. Pentru orice altă schimbare, asistentul îți dă un link valabil 10 minute.
+			În funcție de rol, asistentul poate crea direct obiective și activități, înregistra și aloca
+			încasări, realoca plăți, verifica ONCR și sincroniza Orgo. Acțiunile se înscriu în jurnal.
+			Pentru stornări și alte schimbări cu confirmare primești un link valabil 10 minute.
 		</p>
 		<ol>
 			<li>Deschide linkul în Resurse. Simplul clic nu schimbă nimic.</li>

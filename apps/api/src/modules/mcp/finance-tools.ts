@@ -96,6 +96,7 @@ export class FinanceTools {
           ensure(!summary.blockers.length);
           return { summary, execute: () => m.reassignCard(u, input, summary) };
         },
+        true,
       );
     }
     if (staff || recordFees)
@@ -119,6 +120,7 @@ export class FinanceTools {
               m.bankReceipt(u, { ...input, periodId: row.periodId }),
           };
         },
+        true,
       );
     if (staff) {
       r.read(
@@ -183,6 +185,7 @@ export class FinanceTools {
             },
           };
         },
+        true,
       );
       r.write(
         'adeziune_incasare',
@@ -230,6 +233,7 @@ export class FinanceTools {
               }),
           };
         },
+        true,
       );
       r.write(
         'adeziune_alocare',
@@ -259,6 +263,7 @@ export class FinanceTools {
               }),
           };
         },
+        true,
       );
       r.write(
         'cotizatie_alocare',
@@ -271,6 +276,13 @@ export class FinanceTools {
           );
           const obligation = ensure(
             records.obligations.find((x) => x.id === input.obligationId),
+          );
+          ensure(
+            !obligation.inactive &&
+              !receipt.reviewRequired &&
+              receipt.availableBani >= input.amountBani &&
+              receipt.periodId === obligation.periodId &&
+              obligation.paidBani + input.amountBani <= obligation.totalBani,
           );
           const used =
             receipt.admissionBani +
@@ -286,6 +298,7 @@ export class FinanceTools {
             execute: () => m.allocate(u, input),
           };
         },
+        true,
       );
       r.write(
         'cotizatie_stornare',

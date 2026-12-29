@@ -290,35 +290,35 @@ export const topics: Topic[] = [
 				'Compară două fișe Orgo',
 				'Verifică dacă o plată cu cardul de pe fișa inactivă poate fi realocată pe fișa activă. Arată-mi datele plății și eventualele blocaje.'
 			),
-			confirm(
+			direct(
 				'cotizatie_realocare',
 				'Realocă plata pe fișa activă',
-				'Pregătește realocarea integrală a încasării existente și păstrarea fișei vechi ca istoric inactiv. După confirmare verifică ambele solduri.'
+				'Realocă integral încasarea existentă pe fișa activă și păstrează fișa veche ca istoric inactiv. Apoi verifică ambele solduri.'
 			),
-			confirm(
+			direct(
 				'cotizatie_verifica_oncr',
 				'Reverifică plata națională în Orgo',
-				'Pentru membrul ales, verifică ce încasări sunt deja alocate cotizației. Dacă mai are de plată, pregătește reverificarea ONCR. După confirmare, recitește soldul și semnalează orice suprapunere.'
+				'Pentru membrul ales, verifică ce încasări sunt deja alocate cotizației. Dacă mai are de plată, reverifică plata la ONCR. Apoi recitește soldul și semnalează orice suprapunere.'
 			),
-			confirm(
+			direct(
 				'adeziune_incasare',
 				'Înregistrează un virament nou pentru adeziuni',
-				'Verifică dacă viramentul de 200 lei pentru două adeziuni a fost deja înregistrat. Identifică membrii, verifică tariful și pregătește o singură încasare cu două alocări de 100 lei dacă documentele le justifică.'
+				'Verifică dacă viramentul de 200 lei pentru două adeziuni a fost deja înregistrat. Identifică membrii, verifică tariful și înregistrează o singură încasare cu două alocări de 100 lei dacă documentele le justifică.'
 			),
-			confirm(
+			direct(
 				'adeziune_alocare',
 				'Alocă bani dintr-un virament existent pentru adeziune',
-				'Verifică soldul viramentului și adeziunea membrului ales. Pregătește alocarea sumei disponibile pentru adeziune fără să dublezi încasarea.'
+				'Verifică soldul viramentului și adeziunea membrului ales. Alocă suma disponibilă pentru adeziune fără să dublezi încasarea.'
 			),
-			confirm(
+			direct(
 				'cotizatie_incasare',
 				'Înregistrează o încasare în numerar sau prin bancă',
-				'Ajută-mă să aleg cotizația pentru care am primit azi 120 lei în numerar. Cere-mi referința unică și o explicație, verifică soldul și pregătește încasarea.'
+				'Ajută-mă să aleg cotizația pentru care am primit azi 120 lei în numerar. Cere-mi referința unică și o explicație, verifică soldul și înregistrează încasarea.'
 			),
-			confirm(
+			direct(
 				'cotizatie_alocare',
 				'Repartizează o sumă deja încasată',
-				'Arată-mi încasările cu sume disponibile. Lasă-mă să aleg încasarea și cotizația, apoi pregătește alocarea a 50 lei pentru plata parțială.'
+				'Arată-mi încasările cu sume disponibile. Lasă-mă să aleg încasarea și cotizația, apoi alocă 50 lei pentru plata parțială.'
 			),
 			confirm(
 				'cotizatie_stornare',
@@ -416,10 +416,20 @@ export const topics: Topic[] = [
 				'Verifică sincronizările cu Orgo',
 				'Ce sincronizări Orgo sunt în așteptare? Grupează-le după tip și stare.'
 			),
-			confirm(
+			read(
+				'orgo_stare',
+				'Verifică ultima actualizare a registrului',
+				'Când s-a actualizat ultima dată cu succes registrul local din Orgo?'
+			),
+			direct(
+				'orgo_actualizeaza',
+				'Actualizează registrul local din Orgo',
+				'Pornește actualizarea din Orgo și verifică separat starea sincronizării.'
+			),
+			direct(
 				'orgo_reincearca',
 				'Reia o sincronizare permisă',
-				'Arată-mi sincronizările Orgo care pot fi reluate și pregătește o nouă încercare doar pentru cea aleasă de mine.'
+				'Arată-mi sincronizările Orgo care pot fi reluate și reia sincronizarea doar pentru cea aleasă de mine.'
 			)
 		]
 	},

@@ -5,7 +5,7 @@
 Deschide **Profil → Asistenți conectați → Instrucțiuni și capacități**. Alege aplicația și apasă **Continuă** pentru a copia adresa sau comenzile. În **Ce poți face** găsești exemple de întrebări, iar în **Ajutor** poți afla cum schimbi sau retragi accesul. În client adaugă un server MCP prin Streamable HTTP, cu OAuth. Pe domeniul centrului, adresa este `https://resurse.scoutscluj.ro/api/mcp`.
 
 1. Conectează-te prin Orgo în fereastra deschisă de asistent. Verifică numele contului, aplicația și adresa de revenire. Refuză dacă nu ai inițiat conectarea.
-2. Alege **Doar citire** pentru consultare. **Citire și modificare** permite și crearea directă a obiectivelor personale și activităților planificate. Celelalte scrieri se aprobă separat.
+2. Alege **Doar citire** pentru consultare. **Citire și modificare** permite acțiuni directe auditate în limitele rolului. Acestea includ crearea de obiective și activități, încasările și alocările pentru cotizații și adeziuni, realocarea validată, verificarea ONCR și sincronizarea Orgo. Stornările cer confirmare separată.
 3. Pentru o modificare sensibilă, deschide linkul primit, verifică persoana, suma, destinația și efectul și alege **Confirm acțiunea** sau **Refuz**. Linkul expiră în 10 minute. Deschiderea lui nu execută acțiunea.
 4. Din profil poți revoca o conexiune, inclusiv cererile ei neexecutate. Datele deja primite de client pot rămâne în istoricul lui. Folosește doar clienți acceptați de centru, cu un cont personal.
 
@@ -33,19 +33,23 @@ Dacă organizația ta gestionează conectorii centralizat, administratorul adaug
 - „Caută corturile din inventar și pregătește actualizarea cantității pentru articolul ales.”
 - „Din planul de mese al campului, adaugă necesarul rămas la lista de aprovizionare.”
 
-Cele 70 de instrumente sunt disponibile în funcție de drepturile tale. De exemplu, consultarea dosarelor adulților cere dreptul specific de verificare a dosarelor. Permisiunile din Resurse rămân valabile la fiecare apel. Dacă un nume este ambiguu, alege mai întâi persoana sau activitatea exactă. Nu introduce acte, date medicale, numere de card, parole, tokenuri sau fotografii în conversație. Pentru înscrieri de beneficiari care cer răspunsuri private, deschide formularul din rezultatul instrumentului `inscriere_detalii`. Agentul poate iniția înscrierea proprie ca adult în echipă. Pentru acorduri, poate actualiza activitățile și echipamentul din formatul fix existent. Editorul vechi rămâne suspendat.
+Cele 72 de instrumente sunt disponibile în funcție de drepturile tale. De exemplu, consultarea dosarelor adulților cere dreptul specific de verificare a dosarelor. Permisiunile din Resurse rămân valabile la fiecare apel. Dacă un nume este ambiguu, alege mai întâi persoana sau activitatea exactă. Nu introduce acte, date medicale, numere de card, parole, tokenuri sau fotografii în conversație. Pentru înscrieri de beneficiari care cer răspunsuri private, deschide formularul din rezultatul instrumentului `inscriere_detalii`. Agentul poate iniția înscrierea proprie ca adult în echipă. Pentru acorduri, poate actualiza activitățile și echipamentul din formatul fix existent. Editorul vechi rămâne suspendat.
 
 ### Reverificarea cotizației naționale
 
-Administratorii pot folosi `cotizatie_diagnostic` pentru a compara alocarea unei plăți cu cardul cu obligația de pe fișa activă. Verifică identitatea și perioada înainte de a cere `cotizatie_realocare`. După confirmare, Resurse mută integral alocarea pe fișa activă și păstrează fișa înlocuită ca istoric inactiv. Nu se creează o încasare suplimentară și nu se transferă conturi sau roluri. Verifică ambele solduri și singura alocare valabilă a încasării.
+Administratorii pot folosi `cotizatie_diagnostic` pentru a compara alocarea unei plăți cu cardul cu obligația de pe fișa activă. Verifică identitatea și perioada înainte de a cere `cotizatie_realocare`. Resurse mută integral alocarea pe fișa activă și păstrează fișa înlocuită ca istoric inactiv. Nu se creează o încasare suplimentară și nu se transferă conturi sau roluri. Verifică ambele solduri și singura alocare valabilă a încasării.
 
-Pentru o cotizație neachitată integral a unui membru activ, administratorul sau responsabilul financiar cu acces de scriere poate pregăti `cotizatie_verifica_oncr`. După confirmarea titularului, serviciul citește situația din Orgo și aplică regulile existente de reconciliere locală. Nu trimite bani și nu înregistrează o nouă plată în Orgo. Recitește soldul din `cotizatii` după operațiune. Finalizarea verificării nu garantează stingerea soldului.
+Pentru o cotizație neachitată integral a unui membru activ, administratorul sau responsabilul financiar cu acces de scriere poate apela `cotizatie_verifica_oncr`. Serviciul citește situația din Orgo și aplică regulile existente de reconciliere locală. Nu trimite bani și nu înregistrează o nouă plată în Orgo. Recitește soldul din `cotizatii` după operațiune. Finalizarea verificării nu garantează stingerea soldului.
 
 ### Adeziuni și viramente
 
 Administratorii și responsabilii financiari pot verifica în `cotizatii` situația fiecărei obligații, inclusiv suma plătită direct la ONCR (deja inclusă în suma plătită), structura și adeziunea unică, indiferent de perioadă. Absența dovezii adeziunii nu înseamnă automat datorie. La încasări, `admissionBani` arată alocările manuale de adeziune, iar `availableBani` indică soldul manual disponibil după restituiri și ambele tipuri de alocări. Sumele sunt în bani.
 
-Cu drept de scriere, aceiași utilizatori pot pregăti `adeziune_incasare` pentru un virament nou cu până la zece adeziuni sau `adeziune_alocare` pentru un virament existent. Selecția folosește ID-ul obligației din perioadă. Verifică data, suma și identitatea. Folosește o referință unică fără date bancare. Pentru tariful istoric cu 5 lei mai mic, indică explicit suma integrală în `expectedBani` și justifică diferența în notă. Alocă separat soldul destinat cotizației. Titularul confirmă fiecare operațiune în Resurse.
+Cu drept de scriere, aceiași utilizatori pot folosi `adeziune_incasare` pentru un virament nou cu până la zece adeziuni sau `adeziune_alocare` pentru un virament existent. Selecția folosește ID-ul obligației din perioadă. Verifică data, suma și identitatea. Folosește o referință unică fără date bancare. Pentru tariful istoric cu 5 lei mai mic, indică explicit suma integrală în `expectedBani` și justifică diferența în notă. Alocă separat soldul destinat cotizației. Verifică soldul după executare. Pentru corecții folosește stornarea în Resurse sau `cotizatie_stornare` cu confirmarea titularului pentru alocarea cotizației.
+
+Administratorul poate actualiza registrul local cu `orgo_actualizeaza`, verifica progresul cu `orgo_stare` și relua o sincronizare eligibilă prin `orgo_reincearca`. Acțiunile de scriere se execută direct, iar procesarea poate continua în fundal. Nu sunt disponibile transferuri bancare sau ștergeri definitive prin aceste instrumente.
+
+Jurnalul financiar păstrează identificatorul operațiunii MCP și valorile înainte și după alocare. La reîncercare păstrează cheia cererii și referința inițială a încasării. Cererile vechi în așteptare nu se execută automat.
 
 ## Pentru administratori
 

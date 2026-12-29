@@ -43,7 +43,11 @@ Pentru o cotizație neachitată integral a unui membru activ, administratorul sa
 
 Cu `cotizatie_situatie_oncr` poți citi separat perioada națională, sumele în bani și motivul rezultatului. Opțiunea `delegated: true` citește prin accesul Orgo al titularului, pentru comparație. Interogarea nu schimbă solduri și nu trimite plăți. Verifică separat dacă o sumă a fost încasată la centru.
 
-Dacă o plată manuală acoperă deja tariful de bază și soldul este exclusiv diferența de procesare de 5 lei, responsabilul financiar poate folosi `cotizatie_accepta_baza` cu un motiv. Operația directă, auditată, reduce suma datorată la tariful de bază. Nu creează o încasare. Sunt excluse perioadele inactive, plățile în curs, încasările contestate sau rambursate, transferurile naționale și cazurile în verificare.
+Câmpul `currencySource` indică sursa monedei. Dacă lipsește din toate datele Orgo, `annual_plan` identifică acoperirea celor 12 luni din octombrie până în septembrie la tariful exact al planului ONCR, cu zero datorat. Acest criteriu nu permite trimiterea vreunei plăți. Datele contradictorii rămân neconfirmate.
+
+La acoperirea integrală verificată de responsabilul financiar, încercările de plată a cotizației mai vechi de 48 de ore fără încasare, în starea `pending` sau `unknown`, sunt păstrate pentru verificare. O confirmare târzie a procesatorului va cere reconciliere manuală.
+
+Dacă o plată manuală acoperă deja tariful de bază și soldul este exclusiv diferența de procesare de 5 lei, responsabilul financiar poate folosi `cotizatie_accepta_baza` cu un motiv. Operația directă, auditată, reduce suma datorată la tariful de bază. Nu creează o încasare. Sunt excluse perioadele inactive, plățile recente sau în curs de inițiere, încasările contestate sau rambursate, transferurile naționale și cazurile în verificare.
 
 ### Adeziuni și viramente
 

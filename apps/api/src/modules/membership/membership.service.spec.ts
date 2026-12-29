@@ -3110,6 +3110,63 @@ describe('independent national credit and scoped manual receipts', () => {
     expect(f.obligation.reviewState).toBeNull();
   });
 
+  it.each(['base', 'national'])(
+    'holds an old unpaid attempt for manual review on exact %s settlement',
+    async (kind) => {
+      const f = await withPublishedFee();
+      await f.service.bankReceipt(
+        f.staff,
+        receipt(f, kind === 'base' ? 30000 : 15000),
+      );
+      const previous = {
+        id: randomUUID(),
+        table: 'checkout',
+        purpose: 'membership',
+        state: 'pending',
+        reviewRequired: false,
+        createdAt: new Date(Date.now() - 4 * 86400000),
+        obligationId: f.obligation.id,
+      };
+      f.rows.push(previous);
+      if (kind === 'base')
+        await f.service.acceptPaidBase(f.staff, f.obligation.id, 'manual');
+      else {
+        f.obligation.reviewState = 'national_overlap';
+        await f.service.refreshNational(f.staff, {
+          obligationId: f.obligation.id,
+        });
+        expect(f.obligation.nationalDirectBani).toBe(15000);
+      }
+      expect(f.obligation.totalBani).toBe(30000);
+      expect(previous.state).toBe('pending');
+      expect(previous.reviewRequired).toBe(true);
+      expect(f.rows.filter((r) => r.table === 'receipt')).toHaveLength(1);
+    },
+  );
+  it.each(['recent', 'in-flight', 'has receipt'])(
+    'does not waive processing on a %s checkout',
+    async (kind) => {
+      const f = await withPublishedFee();
+      await f.service.bankReceipt(f.staff, receipt(f, 30000));
+      const id = randomUUID();
+      f.rows.push({
+        id,
+        table: 'checkout',
+        purpose: 'membership',
+        state: kind === 'in-flight' ? 'starting' : 'pending',
+        createdAt: new Date(
+          Date.now() - (kind === 'recent' ? 0 : 4 * 86400000),
+        ),
+        obligationId: f.obligation.id,
+      });
+      if (kind === 'has receipt')
+        f.rows.push({ id: randomUUID(), table: 'receipt', checkoutId: id });
+      await expect(
+        f.service.acceptPaidBase(f.staff, f.obligation.id, 'manual'),
+      ).rejects.toThrow();
+      expect(f.obligation.totalBani).toBe(30500);
+    },
+  );
   it('keeps the published total for ordinary bank receipts', async () => {
     const f = await withPublishedFee();
     await f.service.bankReceipt(f.staff, receipt(f, 30000));

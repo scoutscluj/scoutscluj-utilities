@@ -435,6 +435,7 @@ export class MembershipService {
       delegated,
     );
     const item = await em.findOne(Item, { obligationId });
+    const open = await this.openDuesCheckouts(em, obligationId);
     return {
       state: check.evidence?.reason === 'unpaid' ? 'unpaid' : check.state,
       evidence: check.evidence ?? null,
@@ -447,11 +448,50 @@ export class MembershipService {
       nationalDirectBani: row.nationalDirectBani,
       reviewState: row.reviewState,
       settlementState: item?.orgoState ?? null,
-      pendingCheckout: !!(await em.findOne(Checkout, {
-        obligationId,
-        state: { $in: ['starting', 'pending', 'unknown'] },
+      pendingCheckout: open.length > 0,
+      checkouts: open.map((c) => ({
+        state: c.state,
+        createdAt: c.createdAt.toISOString(),
+        reviewRequired: c.reviewRequired,
+        provider: c.provider,
+        amountBani: c.amountBani,
       })),
     };
+  }
+
+  private async openDuesCheckouts(em: EntityManager, obligationId: string) {
+    const open = await em.find(Checkout, {
+      obligationId,
+      state: { $in: ['starting', 'pending', 'unknown'] },
+    });
+    return open.filter((c) => c.purpose !== 'admission');
+  }
+
+  // Only for fully covered fees under the financial lock. Keep the provider
+  // state intact. A late callback must enter manual review, never auto-allocate.
+  private async holdOldAttempts(
+    em: EntityManager,
+    attempts: Checkout[],
+    user: CurrentUser,
+  ) {
+    for (const c of attempts) {
+      if (
+        c.state === 'starting' ||
+        !(c.createdAt instanceof Date) ||
+        !(Date.now() - c.createdAt.getTime() > 48 * 60 * 60 * 1000) ||
+        (await em.findOne(Receipt, { checkoutId: c.id }))
+      )
+        return false;
+    }
+    for (const c of attempts) {
+      if (!c.reviewRequired)
+        this.audit(em, user.id, 'checkout.held-after-settlement', c.id, {
+          obligationId: c.obligationId,
+          state: c.state,
+        });
+      c.reviewRequired = true;
+    }
+    return true;
   }
 
   async acceptPaidBase(user: CurrentUser, obligationId: string, note: string) {
@@ -477,10 +517,11 @@ export class MembershipService {
         !(await collectionAllowed(em, row.orgoUserId, period.startsOn)) ||
         !(await this.hasCleanManualReceipts(em, row.id)) ||
         (await em.findOne(Item, { obligationId: row.id })) ||
-        (await em.findOne(Checkout, {
-          obligationId: row.id,
-          state: { $in: ['starting', 'pending', 'unknown'] },
-        }))
+        !(await this.holdOldAttempts(
+          em,
+          await this.openDuesCheckouts(em, row.id),
+          user,
+        ))
       )
         throw new ConflictException(
           'Verifică tariful de bază, soldul, încasările și transferurile existente.',
@@ -600,10 +641,7 @@ export class MembershipService {
       const base = price.baseBani ?? o.totalBani;
       const centerPaid =
         (await this.balance(em, o.id)) - (o.nationalDirectBani ?? 0);
-      const checkout = await em.findOne(Checkout, {
-        obligationId,
-        state: { $in: ['starting', 'pending', 'unknown'] },
-      });
+      const attempts = await this.openDuesCheckouts(em, obligationId);
       // Older manual receipts included the published processing difference.
       // Only a full, verified complement may settle that exact published total.
       const publishedMatch =
@@ -614,21 +652,29 @@ export class MembershipService {
         centerPaid + creditBani! === o.totalBani &&
         (await this.hasCleanManualReceipts(em, obligationId));
       const targetTotal = publishedMatch ? o.totalBani : base;
+      const fullyCovered =
+        publishedMatch ||
+        (checked.state === 'synced' &&
+          centerPaid + creditBani! === base &&
+          o.nationalBani === price.nationalBani &&
+          o.totalBani === price.totalBani &&
+          (await this.hasCleanManualReceipts(em, obligationId)));
       const resolvingOverlap =
-        o.reviewState === 'national_overlap' &&
-        (publishedMatch ||
-          (checked.state === 'synced' &&
-            centerPaid + creditBani! === base &&
-            o.nationalBani === price.nationalBani &&
-            o.totalBani === price.totalBani &&
-            (await this.hasCleanManualReceipts(em, obligationId))));
+        o.reviewState === 'national_overlap' && fullyCovered;
       if (
         (o.reviewState && !resolvingOverlap) ||
         items.length ||
-        checkout ||
+        (attempts.length &&
+          !(
+            fullyCovered &&
+            !payment &&
+            user &&
+            this.isFinancialStaff(user) &&
+            (await this.holdOldAttempts(em, attempts, user))
+          )) ||
         centerPaid > targetTotal - creditBani!
       ) {
-        if (checkout) checkout.reviewRequired = true;
+        for (const checkout of attempts) checkout.reviewRequired = true;
         if (!o.reviewState) {
           o.reviewState = 'national_overlap';
           o.reviewReason =
@@ -654,6 +700,7 @@ export class MembershipService {
       o.nationalDirectBani = creditBani!;
       o.nationalDirectEvidence = JSON.stringify({
         checkedAt: new Date().toISOString(),
+        evidence: checked.evidence,
         actorId: user?.id ?? null,
         paidBani: creditBani,
         ...target,
@@ -3726,7 +3773,10 @@ export class MembershipService {
       provider: checkout.provider,
       environment: checkout.environment,
       requiresStaffReview: !checkout.obligationId || checkout.reviewRequired,
-      paymentUrl: checkout.state === 'pending' ? checkout.paymentUrl : null,
+      paymentUrl:
+        checkout.state === 'pending' && !checkout.reviewRequired
+          ? checkout.paymentUrl
+          : null,
     };
   }
 

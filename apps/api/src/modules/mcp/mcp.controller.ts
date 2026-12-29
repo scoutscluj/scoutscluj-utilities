@@ -165,7 +165,11 @@ export class McpController {
             name: t.name,
             description:
               t.description +
-              (t.mode === 'confirm' ? ' Necesită confirmare în Resurse.' : ''),
+              (t.mode === 'confirm'
+                ? ' Necesită confirmare în Resurse.'
+                : t.mode === 'direct'
+                  ? ' Se execută direct, cu audit.'
+                  : ''),
             inputSchema: z.toJSONSchema(t.schema, {
               io: 'input',
               target: 'draft-7',
@@ -178,9 +182,13 @@ export class McpController {
             },
             annotations: {
               readOnlyHint: t.mode === 'read',
-              destructiveHint: t.mode === 'confirm',
+              destructiveHint:
+                t.mode === 'confirm' || t.name === 'cotizatie_realocare',
               idempotentHint: true,
-              openWorldHint: t.mode !== 'direct',
+              openWorldHint:
+                t.mode !== 'direct' ||
+                t.name.startsWith('orgo_') ||
+                t.name === 'cotizatie_verifica_oncr',
             },
           });
         }

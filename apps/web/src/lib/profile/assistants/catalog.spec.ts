@@ -11,7 +11,20 @@ describe('member MCP guide', () => {
 		for (const { action, prompt, mode, tool } of examples) {
 			expect(action.trim().length).toBeGreaterThan(0);
 			expect(prompt.trim().length).toBeGreaterThan(0);
-			expect(mode === 'direct').toBe(['obiectiv_nou', 'activitate_noua'].includes(tool));
+			expect(mode === 'direct').toBe(
+				[
+					'obiectiv_nou',
+					'activitate_noua',
+					'orgo_actualizeaza',
+					'orgo_reincearca',
+					'cotizatie_verifica_oncr',
+					'cotizatie_realocare',
+					'cotizatie_incasare',
+					'cotizatie_alocare',
+					'adeziune_incasare',
+					'adeziune_alocare'
+				].includes(tool)
+			);
 		}
 	});
 	it('finds unpaid balances by center and unit without diacritics', () => {

@@ -99,8 +99,9 @@
 			</p>
 			<p>Accesul expiră după 30 de zile. Îl poți revoca aici oricând.</p>
 			{#if data.consent.write}<p>
-					Cu drept de modificare poate crea direct obiective și activități planificate. Pentru
-					celelalte modificări vei confirma separat în Resurse.
+					Cu drept de modificare poate crea direct obiective și activități, înregistra și aloca
+					încasări, realoca plăți, verifica ONCR și sincroniza Orgo, în limitele rolului tău.
+					Acțiunile se înscriu în jurnal. Stornările se confirmă separat.
 				</p>{/if}
 			<form method="POST">
 				<input type="hidden" name="id" value={data.consent.id} />

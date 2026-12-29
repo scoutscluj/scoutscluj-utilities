@@ -237,6 +237,32 @@ export class MemberTools {
     }
     if (scope.admin) {
       r.read(
+        'orgo_stare',
+        'Starea actualizării registrului local din Orgo.',
+        {},
+        async () => {
+          const { state, lastSucceededAt } = await this.orgo.refreshStatus(u);
+          return {
+            state,
+            lastSucceededAt: lastSucceededAt?.toISOString() ?? null,
+          };
+        },
+      );
+      r.write(
+        'orgo_actualizeaza',
+        'Pornește actualizarea registrului local din Orgo. Verifică ulterior cu orgo_stare.',
+        {},
+        () =>
+          Promise.resolve({
+            summary: null,
+            execute: async () => {
+              const { state } = await this.orgo.refresh(u);
+              return { state, success: state !== 'failed' };
+            },
+          }),
+        true,
+      );
+      r.read(
         'orgo_sincronizari',
         'Operații de sincronizare în așteptare.',
         paging,
@@ -254,6 +280,7 @@ export class MemberTools {
             execute: () => this.orgo.retry(u, jobId, { version: row.version }),
           };
         },
+        true,
       );
     }
     return scope;

@@ -206,8 +206,9 @@
 					</p>
 					<h4>Citire și modificare</h4>
 					<p>
-						Permite și crearea directă de obiective personale și activități planificate, dacă ai
-						dreptul. Celelalte modificări se confirmă separat.
+						În limitele rolului, asistentul poate crea direct obiective și activități, înregistra
+						și aloca încasări, realoca plăți, verifica ONCR și sincroniza Orgo. Acțiunile sunt
+						auditate. Stornările se confirmă separat.
 					</p>
 				</div>
 				<figure>

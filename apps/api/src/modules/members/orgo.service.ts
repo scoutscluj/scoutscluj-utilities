@@ -4,6 +4,7 @@ import { orgoPlan } from '../membership/orgo-fee-plan';
 import { feePriceReference } from './orgo-sync';
 import { memberBio } from './orgo-bio';
 import { activeTwin } from './orgo-identity';
+import { operationContext } from '../audit/operation-context';
 import {
   equalValue,
   flattenFields,
@@ -2042,6 +2043,7 @@ export class MemberOrgoService {
         operation.payload = { ...operation.payload, roleCreateStarted: false };
       }
       const previousActorId = operation.actorId;
+      const beforeState = operation.state;
       operation.actorId = user.id;
       operation.nextAttemptAt = null;
       operation.attempts = 0;
@@ -2084,6 +2086,9 @@ export class MemberOrgoService {
         entityType: 'MemberSync',
         entityId: id,
         metadata: {
+          ...operationContext.getStore(),
+          beforeState,
+          afterState: operation.state,
           previousActorId,
           actorId: user.id,
           absenceVerified: b.absenceVerified === true,

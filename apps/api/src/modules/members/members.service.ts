@@ -1,6 +1,7 @@
 import { hasCouncilAccess, validOrganizationMandates } from './council-access';
 import { admissionEvidence } from '../membership/admission-ledger';
 import { activeTwin } from './orgo-identity';
+import { operationContext } from '../audit/operation-context';
 import {
   profileFields,
   readonlyFields,
@@ -399,7 +400,7 @@ export class MembersService {
       action: 'members.orgo-status',
       entityType: 'Member',
       entityId: m.id,
-      metadata: { from: previous, to: status },
+      metadata: { from: previous, to: status, ...operationContext.getStore() },
     });
   }
 

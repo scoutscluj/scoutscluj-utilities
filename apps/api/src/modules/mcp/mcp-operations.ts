@@ -9,6 +9,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service';
+import { operationContext } from '../audit/operation-context';
 import { NotificationsService } from '../notifications/notifications.service';
 import { UsersService } from '../users/users.service';
 import { UserRole } from '../users/entities/user-role.enum';
@@ -165,7 +166,7 @@ export class McpOperations implements OnModuleInit, OnModuleDestroy {
   ) {
     const target = pick(
       args,
-      'memberId itemId documentId registrationId obligationId applicationId activityId allocationId jobId eventId mealId',
+      'memberId itemId documentId registrationId obligationId targetObligationId receiptId applicationId activityId allocationId jobId eventId mealId',
     );
     await this.audit.record({
       actorId: g.actor,
@@ -247,7 +248,9 @@ export class McpOperations implements OnModuleInit, OnModuleDestroy {
       result = {};
     try {
       result = pick(
-        await prepared.execute(),
+        await operationContext.run({ mcpOperationId: id }, () =>
+          prepared.execute(),
+        ),
         'id title deadline state status success successCount failureCount revision',
       );
       if ('success' in result && result.success === false) status = 'failed';

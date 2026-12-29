@@ -100,6 +100,8 @@ module.exports = {
   admiteri: {},
   admitere_decizie: { applicationId: uuid, action: 'approve' },
   orgo_sincronizari: {},
+  orgo_stare: {},
+  orgo_actualizeaza: {},
   orgo_reincearca: { jobId: uuid },
   notificari: {},
   jurnal_activitate: activity,

@@ -251,7 +251,8 @@ export class McpOperations implements OnModuleInit, OnModuleDestroy {
         await operationContext.run({ mcpOperationId: id }, () =>
           prepared.execute(),
         ),
-        'id title deadline state status success successCount failureCount revision',
+        'id title deadline state status success successCount failureCount revision' +
+          (tool.name === 'cotizatie_verifica_oncr' ? ' reason' : ''),
       );
       if ('success' in result && result.success === false) status = 'failed';
     } catch (error) {

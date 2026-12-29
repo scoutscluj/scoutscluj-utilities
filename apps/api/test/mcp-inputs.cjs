@@ -42,6 +42,8 @@ module.exports = {
   },
   cotizatii: { view: 'obligations' },
   cotizatie_verifica_oncr: { obligationId: uuid },
+  cotizatie_situatie_oncr: { obligationId: uuid },
+  cotizatie_accepta_baza: { obligationId: uuid, note: 'Test' },
   cotizatie_diagnostic: { allocationId: uuid, targetObligationId: uuid },
   cotizatie_realocare: {
     allocationId: uuid,

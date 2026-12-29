@@ -18,6 +18,7 @@ describe('member MCP guide', () => {
 					'orgo_actualizeaza',
 					'orgo_reincearca',
 					'cotizatie_verifica_oncr',
+					'cotizatie_accepta_baza',
 					'cotizatie_realocare',
 					'cotizatie_incasare',
 					'cotizatie_alocare',

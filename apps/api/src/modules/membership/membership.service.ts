@@ -413,6 +413,90 @@ export class MembershipService {
       throw new ForbiddenException();
   }
 
+  async inspectNational(
+    user: CurrentUser,
+    obligationId: string,
+    delegated: boolean,
+  ) {
+    this.staff(user);
+    if (!this.orgoNational) throw new ServiceUnavailableException();
+    const em = this.em.fork();
+    const row = await em.findOneOrFail(Obligation, { id: uuid(obligationId) });
+    const period = await em.findOneOrFail(Period, { id: row.periodId });
+    const price = period.prices[plan(row.plan)];
+    const check = await this.orgoNational.inspect(
+      user.id,
+      {
+        orgoUserId: row.orgoUserId,
+        startsOn: period.startsOn,
+        endsOn: period.endsOn,
+        amountBani: row.nationalBani,
+      },
+      delegated,
+    );
+    const item = await em.findOne(Item, { obligationId });
+    return {
+      state: check.evidence?.reason === 'unpaid' ? 'unpaid' : check.state,
+      evidence: check.evidence ?? null,
+      obligationId,
+      orgoId: row.orgoUserId,
+      periodId: row.periodId,
+      baseBani: price?.baseBani ?? null,
+      totalBani: row.totalBani,
+      paidBani: await this.balance(em, row.id),
+      nationalDirectBani: row.nationalDirectBani,
+      reviewState: row.reviewState,
+      settlementState: item?.orgoState ?? null,
+      pendingCheckout: !!(await em.findOne(Checkout, {
+        obligationId,
+        state: { $in: ['starting', 'pending', 'unknown'] },
+      })),
+    };
+  }
+
+  async acceptPaidBase(user: CurrentUser, obligationId: string, note: string) {
+    this.staff(user);
+    const reason = text(note, 160);
+    return this.mutate(async (em) => {
+      const row = await em.findOneOrFail(
+        Obligation,
+        { id: uuid(obligationId) },
+        { refresh: true },
+      );
+      const period = await em.findOneOrFail(Period, { id: row.periodId });
+      const price = period.prices[plan(row.plan)];
+      const paid = await this.balance(em, row.id);
+      if (
+        !period.active ||
+        row.reviewState ||
+        !price?.baseBani ||
+        price.baseBani !== paid ||
+        row.totalBani !== price.totalBani ||
+        row.totalBani - paid !== 500 ||
+        row.nationalBani !== price.nationalBani ||
+        !(await collectionAllowed(em, row.orgoUserId, period.startsOn)) ||
+        !(await this.hasCleanManualReceipts(em, row.id)) ||
+        (await em.findOne(Item, { obligationId: row.id })) ||
+        (await em.findOne(Checkout, {
+          obligationId: row.id,
+          state: { $in: ['starting', 'pending', 'unknown'] },
+        }))
+      )
+        throw new ConflictException(
+          'Verifică tariful de bază, soldul, încasările și transferurile existente.',
+        );
+      const beforeBani = row.totalBani;
+      row.totalBani = price.baseBani;
+      this.audit(em, user.id, 'obligation.base-accepted', row.id, {
+        beforeBani,
+        afterBani: row.totalBani,
+        paidBani: paid,
+        reason,
+      });
+      return { id: row.id, success: true };
+    });
+  }
+
   // Orgo reads happen before taking the shared financial lock.
   async refreshNational(user: CurrentUser, input: unknown) {
     const b = record(input);
@@ -471,7 +555,11 @@ export class MembershipService {
         'Există o plată în curs de aprobare în Orgo. Verifică situația înainte de o nouă plată.',
       );
     if (checked.state !== 'synced' && checked.state !== 'partially_paid')
-      return { state: checked.state, message: checked.message };
+      return {
+        state: checked.evidence?.reason === 'unpaid' ? 'unpaid' : checked.state,
+        message: checked.message,
+        reason: checked.evidence?.reason,
+      };
     const creditBani =
       checked.state === 'synced' ? initial.nationalBani : checked.paidBani;
     if (
@@ -527,7 +615,13 @@ export class MembershipService {
         (await this.hasCleanManualReceipts(em, obligationId));
       const targetTotal = publishedMatch ? o.totalBani : base;
       const resolvingOverlap =
-        publishedMatch && o.reviewState === 'national_overlap';
+        o.reviewState === 'national_overlap' &&
+        (publishedMatch ||
+          (checked.state === 'synced' &&
+            centerPaid + creditBani! === base &&
+            o.nationalBani === price.nationalBani &&
+            o.totalBani === price.totalBani &&
+            (await this.hasCleanManualReceipts(em, obligationId))));
       if (
         (o.reviewState && !resolvingOverlap) ||
         items.length ||

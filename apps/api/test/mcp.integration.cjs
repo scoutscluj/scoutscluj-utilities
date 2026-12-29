@@ -243,14 +243,14 @@ async function main() {
     const reader = await open(read.tokens.access_token),
       client = await open(grant.tokens.access_token);
     const base = await client.listTools();
-    assert.equal(base.tools.length, 71);
+    assert.equal(base.tools.length, 73);
     assert(!base.tools.some((t) => t.name === 'dosare_adulti'));
     await pg.query('update users set central_member_admin=true where id=$1', [
       admin.id,
     ]);
     const { tools } = await client.listTools();
     console.log('Registered', tools.length, 'tools');
-    assert.equal(tools.length, 72);
+    assert.equal(tools.length, 74);
     const { RequestContext, MikroORM } = require('@mikro-orm/core');
     const { McpOperations } = require('../dist/modules/mcp/mcp-operations');
     const { McpOAuth } = require('../dist/modules/mcp/mcp-oauth');
@@ -285,6 +285,7 @@ async function main() {
               'orgo_actualizeaza',
               'orgo_reincearca',
               'cotizatie_verifica_oncr',
+              'cotizatie_accepta_baza',
               'cotizatie_realocare',
               'cotizatie_incasare',
               'cotizatie_alocare',
@@ -321,6 +322,8 @@ async function main() {
       'cotizatii_unitate',
       'cotizatie_incasare',
       'cotizatie_verifica_oncr',
+      'cotizatie_situatie_oncr',
+      'cotizatie_accepta_baza',
       'cotizatie_realocare',
       'cotizatie_diagnostic',
       'adeziune_incasare',
@@ -545,13 +548,42 @@ async function main() {
       assert.equal(target.orgoUserId, admin.id);
       assert.equal(allowCreate, false);
       checks++;
-      return { state: 'unknown', message: 'test' };
+      return {
+        state: 'unknown',
+        message: 'test',
+        evidence: { reason: 'unpaid' },
+      };
     };
+    mod.get(OrgoNationalService).inspect = async (actor, target, delegated) => {
+      assert.equal(actor, admin.id);
+      assert.equal(target.orgoUserId, admin.id);
+      assert.equal(delegated, false);
+      return {
+        state: 'unknown',
+        evidence: { orgoPaidBani: 0, orgoDueBani: 5000, reason: 'unpaid' },
+      };
+    };
+    const evidence = await call(client, 'cotizatie_situatie_oncr', {
+      obligationId,
+    });
+    assert.equal(evidence.state, 'unpaid');
+    assert.equal(evidence.evidence.orgoDueBani, 5000);
+    assert.equal(checks, 0);
+    assert(
+      (
+        await client.callTool({
+          name: 'cotizatie_accepta_baza',
+          arguments: { obligationId, note: 'Test', requestKey: key() },
+        })
+      ).isError,
+    );
     const recheck = await call(client, 'cotizatie_verifica_oncr', {
       obligationId,
       requestKey: key(),
     });
     assert.equal(recheck.status, 'done');
+    assert.equal(recheck.result.state, 'unpaid');
+    assert.equal(recheck.result.reason, 'unpaid');
     assert.equal(recheck.confirmationUrl, undefined);
     assert(!(await other.account({ ...input, id: recheck.operationId })).ok);
     assert.equal(checks, 1);

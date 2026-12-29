@@ -167,6 +167,27 @@ export class FinanceTools {
           );
         },
       );
+      r.read(
+        'cotizatie_situatie_oncr',
+        'Citește perioada și sumele ONCR fără modificarea soldului. Opțional folosește accesul Orgo al titularului.',
+        { obligationId: uuid, delegated: z.boolean().default(false) },
+        ({ obligationId, delegated }) =>
+          m.inspectNational(u, obligationId, delegated),
+      );
+      r.write(
+        'cotizatie_accepta_baza',
+        'Acceptă tariful de bază deja achitat când rămân exact 5 lei de procesare. Nu creează încasări.',
+        { obligationId: uuid, note: label },
+        async ({ obligationId, note }) => {
+          const row = await m.receiptPreview(u, obligationId);
+          ensure(row.active && row.totalBani - row.paidBani === 500);
+          return {
+            summary: row,
+            execute: () => m.acceptPaidBase(u, obligationId, note),
+          };
+        },
+        true,
+      );
       r.write(
         'cotizatie_verifica_oncr',
         'Reverifică în Orgo plata națională pentru o cotizație cu sold restant. Poate actualiza soldul local sau semnala o suprapunere. Nu inițiază plăți.',
@@ -180,8 +201,12 @@ export class FinanceTools {
           return {
             summary: pick(row, obligationFields),
             execute: async () => {
-              const { state } = await m.refreshNational(u, { obligationId });
-              return { state, success: state !== 'failed' };
+              const checked = await m.refreshNational(u, { obligationId });
+              return {
+                state: checked.state,
+                reason: 'reason' in checked ? checked.reason : undefined,
+                success: checked.state !== 'failed',
+              };
             },
           };
         },

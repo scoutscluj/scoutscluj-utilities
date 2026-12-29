@@ -3054,6 +3054,62 @@ describe('independent national credit and scoped manual receipts', () => {
     ).toMatchObject({ previousTotalBani: 30500, amountBani: 30000 });
   });
 
+  it('accepts a paid base once without changing the existing receipt or allocation', async () => {
+    const f = await withPublishedFee();
+    await f.service.bankReceipt(f.staff, receipt(f, 30000));
+    const ledger = () =>
+      JSON.stringify(
+        f.rows.filter((r) => ['receipt', 'allocation'].includes(r.table)),
+      );
+    const before = ledger();
+    const accept = () =>
+      f.service.acceptPaidBase(f.staff, f.obligation.id, 'Test');
+    await expect(
+      f.service.acceptPaidBase(leader, f.obligation.id, 'Test'),
+    ).rejects.toThrow();
+    await expect(accept()).resolves.toMatchObject({ success: true });
+    await expect(accept()).rejects.toThrow();
+    await f.service.synchronizeRoster(f.staff, 'initialization');
+    expect(f.obligation.totalBani).toBe(30000);
+    expect(ledger()).toBe(before);
+    expect(
+      f.rows.filter((r) => r.action === 'membership.obligation.base-accepted'),
+    ).toHaveLength(1);
+  });
+  it.each(['partial', 'review', 'refund', 'pending', 'transfer'])(
+    'blocks processing adjustment on %s',
+    async (kind) => {
+      const f = await withPublishedFee();
+      await f.service.bankReceipt(
+        f.staff,
+        receipt(f, kind === 'partial' ? 29999 : 30000),
+      );
+      if (kind === 'review') f.obligation.reviewState = 'national_overlap';
+      if (kind === 'refund')
+        f.rows.find((r) => r.table === 'receipt')!.refundedBani = 100;
+      if (kind === 'pending' || kind === 'transfer')
+        f.rows.push({
+          id: randomUUID(),
+          table: kind === 'transfer' ? 'item' : 'checkout',
+          obligationId: f.obligation.id,
+          state: 'pending',
+        });
+      await expect(
+        f.service.acceptPaidBase(f.staff, f.obligation.id, 'test'),
+      ).rejects.toThrow();
+      expect(f.obligation.totalBani).toBe(30500);
+    },
+  );
+  it('clears only a clean exact base overlap with a full verified national payment', async () => {
+    const f = await withPublishedFee();
+    await f.service.bankReceipt(f.staff, receipt(f, 15000));
+    f.obligation.reviewState = 'national_overlap';
+    await f.service.refreshNational(f.staff, { obligationId: f.obligation.id });
+    expect(f.obligation.totalBani).toBe(30000);
+    expect(f.obligation.nationalDirectBani).toBe(15000);
+    expect(f.obligation.reviewState).toBeNull();
+  });
+
   it('keeps the published total for ordinary bank receipts', async () => {
     const f = await withPublishedFee();
     await f.service.bankReceipt(f.staff, receipt(f, 30000));

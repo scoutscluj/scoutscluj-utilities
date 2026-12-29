@@ -48,8 +48,78 @@ export type NationalResult = {
     | 'failed'
     | 'unknown';
   paidBani?: number;
+  evidence?: ReturnType<typeof nationalEvidence>;
   message: string;
 };
+
+// Expose only normalized, non-identifying fields from the unique annual interval.
+function nationalEvidence(
+  period: Record<string, unknown>,
+  currency: unknown,
+  expectedBani: number,
+  intervalId: string,
+) {
+  const inBani = (value: unknown) => {
+    const n = amount(value);
+    if (
+      n === null ||
+      !Number.isSafeInteger(Math.round(n * 100)) ||
+      Math.abs(n * 100 - Math.round(n * 100)) > 1e-6
+    )
+      return null;
+    return Math.round(n * 100);
+  };
+  const paid = inBani(period.paid),
+    due = inBani(period.unpaid);
+  const status = period.status;
+  const label =
+    typeof status === 'string' && /^[a-zA-Z_-]{1,30}$/.test(status)
+      ? status
+      : status === undefined
+        ? null
+        : 'unsupported';
+  const reason = () => {
+    if (period.exempt) return 'exempt';
+    if (status === 'refunded') return 'refunded';
+    if (status === 'pending' || period.isPending) return 'pending';
+    if (currency !== 'RON') return 'currency_mismatch';
+    if (paid === null || due === null) return 'invalid_amount';
+    if (
+      (status === 'paid' || status === undefined) &&
+      paid >= expectedBani &&
+      due === 0
+    )
+      return 'paid';
+    if (status !== undefined && status !== 'short' && status !== 'unpaid')
+      return 'status_mismatch';
+    if (paid + due !== expectedBani) return 'amount_mismatch';
+    if (
+      !paid &&
+      period.isPending !== null &&
+      (period.isPending === undefined || period.isPending === false) &&
+      (period.exempt === undefined || period.exempt === false)
+    )
+      return 'unpaid';
+    if (paid > 0 && due > 0 && status !== 'unpaid') return 'partial';
+    return 'inconsistent';
+  };
+  return {
+    intervalId,
+    expectedBani,
+    orgoPaidBani: paid,
+    orgoDueBani: due,
+    orgoStatus: label,
+    currency:
+      typeof currency === 'string' && /^[A-Z]{3}$/.test(currency)
+        ? currency
+        : null,
+    paidMonths:
+      typeof period.paidMonths === 'number' ? period.paidMonths : null,
+    unpaidMonths:
+      typeof period.unpaidMonths === 'number' ? period.unpaidMonths : null,
+    reason: reason(),
+  };
+}
 
 @Injectable()
 export class OrgoNationalService {
@@ -80,10 +150,17 @@ export class OrgoNationalService {
     }
   }
 
+  inspect(actorId: number, target: NationalTarget, delegated: boolean) {
+    return delegated
+      ? this.perform(actorId, target, false, true)
+      : this.synchronize(actorId, target, false);
+  }
+
   private async perform(
     actorId: number | undefined,
     target: NationalTarget,
     allowCreate: boolean,
+    delegated = false,
   ): Promise<NationalResult> {
     let submitted = false;
     try {
@@ -94,7 +171,7 @@ export class OrgoNationalService {
       // Read-only confirmation can use the center's server credentials. Writes
       // and their readback must still use the financial actor's OAuth token.
       const read = (path: string): Promise<unknown> =>
-        allowCreate
+        allowCreate || delegated
           ? this.tokens.administrativeJson(actorId!, path)
           : this.tokens.apiJson(actorId, path);
       const member = object(await read(`/api/v1/users/${target.orgoUserId}`));
@@ -208,13 +285,30 @@ export class OrgoNationalService {
       };
       const period = await readPeriod();
       const existing = result(period);
-      if (existing) return existing;
-      if (!allowCreate)
+      if (!allowCreate) {
+        const evidence = nationalEvidence(
+          period,
+          price.currency,
+          target.amountBani,
+          intervalId!,
+        );
+        if (
+          existing &&
+          (existing.state === 'pending_approval' ||
+            evidence.reason === 'paid' ||
+            evidence.reason === 'partial')
+        )
+          return { ...existing, evidence };
         return {
           state: 'unknown',
+          evidence,
           message:
-            'Plata nu este încă confirmată în ORGO. Verifică istoricul înainte de o nouă trimitere.',
+            evidence.reason === 'unpaid'
+              ? 'Orgo indică zero lei achitați pentru perioada verificată.'
+              : 'Plata nu este încă confirmată în ORGO. Verifică istoricul înainte de o nouă trimitere.',
         };
+      }
+      if (existing) return existing;
       if (
         period.exempt ||
         period.status === 'refunded' ||

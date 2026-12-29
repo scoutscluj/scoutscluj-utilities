@@ -33,13 +33,17 @@ Dacă organizația ta gestionează conectorii centralizat, administratorul adaug
 - „Caută corturile din inventar și pregătește actualizarea cantității pentru articolul ales.”
 - „Din planul de mese al campului, adaugă necesarul rămas la lista de aprovizionare.”
 
-Cele 72 de instrumente sunt disponibile în funcție de drepturile tale. De exemplu, consultarea dosarelor adulților cere dreptul specific de verificare a dosarelor. Permisiunile din Resurse rămân valabile la fiecare apel. Dacă un nume este ambiguu, alege mai întâi persoana sau activitatea exactă. Nu introduce acte, date medicale, numere de card, parole, tokenuri sau fotografii în conversație. Pentru înscrieri de beneficiari care cer răspunsuri private, deschide formularul din rezultatul instrumentului `inscriere_detalii`. Agentul poate iniția înscrierea proprie ca adult în echipă. Pentru acorduri, poate actualiza activitățile și echipamentul din formatul fix existent. Editorul vechi rămâne suspendat.
+Cele 74 de instrumente sunt disponibile în funcție de drepturile tale. De exemplu, consultarea dosarelor adulților cere dreptul specific de verificare a dosarelor. Permisiunile din Resurse rămân valabile la fiecare apel. Dacă un nume este ambiguu, alege mai întâi persoana sau activitatea exactă. Nu introduce acte, date medicale, numere de card, parole, tokenuri sau fotografii în conversație. Pentru înscrieri de beneficiari care cer răspunsuri private, deschide formularul din rezultatul instrumentului `inscriere_detalii`. Agentul poate iniția înscrierea proprie ca adult în echipă. Pentru acorduri, poate actualiza activitățile și echipamentul din formatul fix existent. Editorul vechi rămâne suspendat.
 
 ### Reverificarea cotizației naționale
 
 Administratorii pot folosi `cotizatie_diagnostic` pentru a compara alocarea unei plăți cu cardul cu obligația de pe fișa activă. Verifică identitatea și perioada înainte de a cere `cotizatie_realocare`. Resurse mută integral alocarea pe fișa activă și păstrează fișa înlocuită ca istoric inactiv. Nu se creează o încasare suplimentară și nu se transferă conturi sau roluri. Verifică ambele solduri și singura alocare valabilă a încasării.
 
-Pentru o cotizație neachitată integral a unui membru activ, administratorul sau responsabilul financiar cu acces de scriere poate apela `cotizatie_verifica_oncr`. Serviciul citește situația din Orgo și aplică regulile existente de reconciliere locală. Nu trimite bani și nu înregistrează o nouă plată în Orgo. Recitește soldul din `cotizatii` după operațiune. Finalizarea verificării nu garantează stingerea soldului.
+Pentru o cotizație neachitată integral a unui membru activ, administratorul sau responsabilul financiar cu acces de scriere poate apela `cotizatie_verifica_oncr`. Serviciul citește situația din Orgo și aplică regulile existente de reconciliere locală. Nu trimite bani și nu înregistrează o nouă plată în Orgo. Recitește soldul din `cotizatii` după operațiune. Finalizarea verificării nu garantează stingerea soldului. Rezultatul `unpaid` indică zero achitat și exact suma națională așteptată ca datorie. Pentru `unknown`, verifică motivul și istoricul înaintea oricărei corecții.
+
+Cu `cotizatie_situatie_oncr` poți citi separat perioada națională, sumele în bani și motivul rezultatului. Opțiunea `delegated: true` citește prin accesul Orgo al titularului, pentru comparație. Interogarea nu schimbă solduri și nu trimite plăți. Verifică separat dacă o sumă a fost încasată la centru.
+
+Dacă o plată manuală acoperă deja tariful de bază și soldul este exclusiv diferența de procesare de 5 lei, responsabilul financiar poate folosi `cotizatie_accepta_baza` cu un motiv. Operația directă, auditată, reduce suma datorată la tariful de bază. Nu creează o încasare. Sunt excluse perioadele inactive, plățile în curs, încasările contestate sau rambursate, transferurile naționale și cazurile în verificare.
 
 ### Adeziuni și viramente
 

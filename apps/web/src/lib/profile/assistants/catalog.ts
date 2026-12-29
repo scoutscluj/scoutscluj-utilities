@@ -301,6 +301,16 @@ export const topics: Topic[] = [
 				'Verifică perioada națională, suma achitată și suma datorată la ONCR, fără să modifici soldul local.'
 			),
 			direct(
+				'cotizatie_corectie_extras',
+				'Corectează viramentul după extras',
+				'Verifică suma și data din extras. Corectează încasarea existentă dacă s-au înregistrat 5 lei în plus și verifică soldul după ajustare.'
+			),
+			direct(
+				'cotizatie_imparte_excedent',
+				'Împarte o plată în familie',
+				'După ce confirm relația de familie, alocă excedentul verificat la ONCR din încasarea existentă celuilalt membru indicat. Verifică ambele solduri și totalul încasării.'
+			),
+			direct(
 				'cotizatie_accepta_baza',
 				'Acceptă tariful de bază achitat',
 				'Pentru membrul ales, dacă tariful de bază este acoperit și rămân exact 5 lei de procesare, ajustează cotizația cu motivul indicat și verifică soldul.'

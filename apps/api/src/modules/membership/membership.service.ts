@@ -9,7 +9,10 @@ import {
   ScoutMember,
   ScoutUnit,
 } from '../members/entities/member.entity';
-import { OrgoNationalService } from './orgo-national.service';
+import {
+  nationalIntervals,
+  OrgoNationalService,
+} from './orgo-national.service';
 import {
   admissionEvidence,
   admissionTariff,
@@ -86,6 +89,14 @@ import {
   parseOrgoRoster,
   type OrgoRosterMember,
 } from './orgo-roster.service';
+
+type ReceiptCorrection = {
+  allocationId: string;
+  receiptId: string;
+  obligationId: string;
+  amountBani: number;
+  note: string;
+};
 
 const MEMBERSHIP_TERMS_VERSION = '2026-10-01';
 
@@ -492,6 +503,257 @@ export class MembershipService {
       c.reviewRequired = true;
     }
     return true;
+  }
+
+  private async correctionRow(em: EntityManager, obligationId: string) {
+    const row = await em.findOneOrFail(Obligation, { id: uuid(obligationId) });
+    const period = await em.findOneOrFail(Period, { id: row.periodId });
+    const price = period.prices[plan(row.plan)];
+    const member = await em.findOne(ScoutMember, { orgoId: row.orgoUserId });
+    if (
+      !period.active ||
+      !price?.baseBani ||
+      price.totalBani !== row.totalBani ||
+      row.totalBani - price.baseBani !== 500 ||
+      price.nationalBani !== row.nationalBani ||
+      !member ||
+      member.status !== 'active' ||
+      member.supersededById ||
+      !(await collectionAllowed(em, row.orgoUserId, period.startsOn)) ||
+      (await em.findOne(Item, { obligationId: row.id })) ||
+      (await this.openDuesCheckouts(em, row.id)).length
+    )
+      throw new ConflictException(
+        'Verifică fișa, tariful și transferurile existente.',
+      );
+    return { row, period, member, base: price.baseBani };
+  }
+
+  private async correctReceipt(
+    user: CurrentUser,
+    input: ReceiptCorrection,
+    apply: (
+      em: EntityManager,
+      source: Awaited<ReturnType<MembershipService['correctionRow']>>,
+      receipt: Receipt,
+      allocation: Allocation,
+      reason: string,
+    ) => Promise<void>,
+  ) {
+    if (!hasRole(user.roles, UserRole.Admin)) throw new ForbiddenException();
+    const reason = text(input.note, 160);
+    return this.em.fork().transactional(async (em) => {
+      await em.execute('select pg_advisory_xact_lock(9212026)');
+      await em.execute('select pg_advisory_xact_lock(19102026)');
+      const source = await this.correctionRow(em, input.obligationId);
+      const receipt = await em.findOneOrFail(Receipt, {
+        id: uuid(input.receiptId),
+      });
+      const allocation = await em.findOneOrFail(Allocation, {
+        id: uuid(input.allocationId),
+      });
+      if (
+        allocation.reversed ||
+        allocation.receiptId !== receipt.id ||
+        allocation.obligationId !== source.row.id ||
+        receipt.periodId !== source.period.id ||
+        receipt.reviewRequired ||
+        receipt.refundedBani ||
+        allocation.amountBani !== receipt.amountBani ||
+        (await receiptAllocated(em, receipt.id)) !== receipt.amountBani ||
+        receipt.amountBani + source.row.nationalDirectBani !==
+          source.row.totalBani ||
+        (await this.balance(em, source.row.id)) !== source.row.totalBani
+      )
+        throw new ConflictException(
+          'Încasarea sau alocarea nu mai corespunde.',
+        );
+      await apply(em, source, receipt, allocation, reason);
+      await em.flush();
+      if (
+        (await receiptAllocated(em, receipt.id)) !== receipt.amountBani ||
+        (await this.balance(em, source.row.id)) !== source.row.totalBani
+      )
+        throw new ConflictException('Sold inconsistent după corecție.');
+      return { id: receipt.id, success: true };
+    });
+  }
+
+  correctBankReceipt(
+    user: CurrentUser,
+    input: ReceiptCorrection & {
+      expectedAmountBani: number;
+      expectedReceivedOn: string;
+      receivedOn: string;
+    },
+  ) {
+    return this.correctReceipt(
+      user,
+      input,
+      async (em, { row, base }, receipt, allocation, reason) => {
+        const amount = bani(input.amountBani);
+        const receivedOn = date(input.receivedOn);
+        const delta =
+          Date.parse(receivedOn) - Date.parse(date(input.expectedReceivedOn));
+        if (
+          receipt.method !== 'bank' ||
+          receipt.checkoutId ||
+          receipt.payoutId ||
+          row.reviewState ||
+          row.nationalDirectBani !== row.nationalBani ||
+          !row.nationalDirectEvidence ||
+          receipt.amountBani !== input.expectedAmountBani ||
+          receipt.amountBani - amount !== 500 ||
+          amount + row.nationalDirectBani !== base ||
+          receipt.receivedOn !== input.expectedReceivedOn ||
+          ![0, 86400000].includes(delta) ||
+          !(await this.hasCleanManualReceipts(em, row.id))
+        )
+          throw new ConflictException(
+            'Corecția nu corespunde încasării și tarifului de bază.',
+          );
+        const snapshot = () => ({
+          receivedOn: receipt.receivedOn,
+          amountBani: receipt.amountBani,
+          allocatedBani: allocation.amountBani,
+          totalBani: row.totalBani,
+        });
+        const before = snapshot();
+        receipt.receivedOn = receivedOn;
+        receipt.amountBani = allocation.amountBani = amount;
+        row.totalBani = base;
+        this.audit(em, user.id, 'receipt.bank-corrected', receipt.id, {
+          allocationId: allocation.id,
+          obligationId: row.id,
+          before,
+          after: snapshot(),
+          reason,
+        });
+      },
+    );
+  }
+
+  async splitCardExcess(
+    user: CurrentUser,
+    input: ReceiptCorrection & { targetObligationId: string },
+  ) {
+    if (!hasRole(user.roles, UserRole.Admin)) throw new ForbiddenException();
+    const amount = bani(input.amountBani);
+    const paid = await this.inspectNational(user, input.obligationId, false);
+    const due = await this.inspectNational(
+      user,
+      input.targetObligationId,
+      false,
+    );
+    if (
+      paid.state !== 'synced' ||
+      paid.evidence?.orgoPaidBani !== amount ||
+      paid.evidence.orgoDueBani !== 0 ||
+      paid.evidence.currency !== 'RON' ||
+      due.state !== 'unpaid' ||
+      due.evidence?.orgoPaidBani !== 0 ||
+      due.evidence.currency !== 'RON'
+    )
+      throw new ConflictException('Situațiile ONCR nu justifică împărțirea.');
+    return this.correctReceipt(
+      user,
+      input,
+      async (em, source, receipt, allocation, reason) => {
+        const dest = await this.correctionRow(em, input.targetObligationId);
+        const { row, period } = source;
+        const target = dest.row;
+        const checkout = receipt.checkoutId
+          ? await em.findOne(Checkout, { id: receipt.checkoutId })
+          : null;
+        const family = await em.find(MemberFamilyLink, {
+          memberId: { $in: [source.member.id, dest.member.id] },
+        });
+        const surname = (m: ScoutMember) =>
+          m.name.trim().split(/\s+/)[0].toLowerCase();
+        const interval = paid.evidence?.intervalId;
+        if (
+          row.id === target.id ||
+          row.periodId !== target.periodId ||
+          row.periodId !== paid.periodId ||
+          target.periodId !== due.periodId ||
+          row.orgoUserId !== paid.orgoId ||
+          target.orgoUserId !== due.orgoId ||
+          !interval ||
+          !nationalIntervals(period).has(interval) ||
+          due.evidence?.intervalId !== interval ||
+          row.nationalBani !== amount ||
+          due.evidence.orgoDueBani !== target.nationalBani ||
+          row.nationalDirectBani ||
+          target.nationalDirectBani ||
+          row.reviewState !== 'national_overlap' ||
+          target.reviewState ||
+          (await this.balance(em, target.id)) !== 0 ||
+          dest.base !== amount ||
+          source.member.structureId !== dest.member.structureId ||
+          (family.length === 2
+            ? family[0].familyId !== family[1].familyId
+            : !surname(source.member) ||
+              surname(source.member) !== surname(dest.member)) ||
+          receipt.method !== 'card' ||
+          !checkout ||
+          checkout.obligationId !== row.id ||
+          checkout.periodId !== period.id ||
+          checkout.amountBani !== receipt.amountBani ||
+          checkout.purpose !== 'membership' ||
+          checkout.state !== 'succeeded' ||
+          checkout.reviewRequired
+        )
+          throw new ConflictException(
+            'Verifică familia, soldurile și încasarea cu cardul.',
+          );
+        const before = {
+          allocatedBani: allocation.amountBani,
+          reviewState: row.reviewState,
+          nationalDirectBani: row.nationalDirectBani,
+          targetTotalBani: target.totalBani,
+        };
+        row.nationalDirectBani = amount;
+        row.nationalDirectEvidence = JSON.stringify({
+          checkedAt: new Date().toISOString(),
+          actorId: user.id,
+          paidBani: amount,
+          amountBani: amount,
+          orgoUserId: row.orgoUserId,
+          startsOn: period.startsOn,
+          endsOn: period.endsOn,
+          evidence: paid.evidence,
+        });
+        row.reviewState = row.reviewReason = null;
+        allocation.amountBani -= amount;
+        target.totalBani = dest.base;
+        const share = em.create(Allocation, {
+          receiptId: receipt.id,
+          obligationId: target.id,
+          amountBani: amount,
+          actorId: user.id,
+          note: reason,
+        });
+        em.persist(share);
+        await em.flush();
+        if ((await this.balance(em, target.id)) !== target.totalBani)
+          throw new ConflictException('Sold incorect la destinație.');
+        this.audit(em, user.id, 'receipt.excess-split', receipt.id, {
+          allocationId: allocation.id,
+          obligationId: row.id,
+          targetAllocationId: share.id,
+          targetObligationId: target.id,
+          reason,
+          before,
+          after: {
+            allocatedBani: allocation.amountBani,
+            reviewState: row.reviewState,
+            nationalDirectBani: amount,
+            targetTotalBani: target.totalBani,
+            targetAllocatedBani: share.amountBani,
+          },
+        });
+      },
+    );
   }
 
   async acceptPaidBase(user: CurrentUser, obligationId: string, note: string) {

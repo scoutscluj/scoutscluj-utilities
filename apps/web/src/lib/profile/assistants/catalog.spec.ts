@@ -20,6 +20,8 @@ describe('member MCP guide', () => {
 					'cotizatie_verifica_oncr',
 					'cotizatie_accepta_baza',
 					'cotizatie_realocare',
+					'cotizatie_corectie_extras',
+					'cotizatie_imparte_excedent',
 					'cotizatie_incasare',
 					'cotizatie_alocare',
 					'adeziune_incasare',

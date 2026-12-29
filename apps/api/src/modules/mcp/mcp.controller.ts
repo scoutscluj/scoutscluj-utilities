@@ -183,7 +183,12 @@ export class McpController {
             annotations: {
               readOnlyHint: t.mode === 'read',
               destructiveHint:
-                t.mode === 'confirm' || t.name === 'cotizatie_realocare',
+                t.mode === 'confirm' ||
+                [
+                  'cotizatie_realocare',
+                  'cotizatie_corectie_extras',
+                  'cotizatie_imparte_excedent',
+                ].includes(t.name),
               idempotentHint: true,
               openWorldHint:
                 t.mode !== 'direct' ||

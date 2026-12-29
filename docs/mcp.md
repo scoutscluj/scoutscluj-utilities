@@ -33,9 +33,14 @@ Dacă organizația ta gestionează conectorii centralizat, administratorul adaug
 - „Caută corturile din inventar și pregătește actualizarea cantității pentru articolul ales.”
 - „Din planul de mese al campului, adaugă necesarul rămas la lista de aprovizionare.”
 
-Cele 74 de instrumente sunt disponibile în funcție de drepturile tale. De exemplu, consultarea dosarelor adulților cere dreptul specific de verificare a dosarelor. Permisiunile din Resurse rămân valabile la fiecare apel. Dacă un nume este ambiguu, alege mai întâi persoana sau activitatea exactă. Nu introduce acte, date medicale, numere de card, parole, tokenuri sau fotografii în conversație. Pentru înscrieri de beneficiari care cer răspunsuri private, deschide formularul din rezultatul instrumentului `inscriere_detalii`. Agentul poate iniția înscrierea proprie ca adult în echipă. Pentru acorduri, poate actualiza activitățile și echipamentul din formatul fix existent. Editorul vechi rămâne suspendat.
+Cele 76 de instrumente sunt disponibile în funcție de drepturile tale. De exemplu, consultarea dosarelor adulților cere dreptul specific de verificare a dosarelor. Permisiunile din Resurse rămân valabile la fiecare apel. Dacă un nume este ambiguu, alege mai întâi persoana sau activitatea exactă. Nu introduce acte, date medicale, numere de card, parole, tokenuri sau fotografii în conversație. Pentru înscrieri de beneficiari care cer răspunsuri private, deschide formularul din rezultatul instrumentului `inscriere_detalii`. Agentul poate iniția înscrierea proprie ca adult în echipă. Pentru acorduri, poate actualiza activitățile și echipamentul din formatul fix existent. Editorul vechi rămâne suspendat.
 
 ### Reverificarea cotizației naționale
+
+Administratorii cu drept de scriere pot corecta direct încasări existente. Ambele operații cer motiv, se auditează și păstrează identificatorul încasării.
+
+- Cu `cotizatie_corectie_extras`, verifică suma și data veche înainte de a reduce viramentul și alocarea cu exact 5 lei. Data din extras poate fi aceeași sau ziua următoare. Creditul ONCR integral și viramentul corectat trebuie să acopere exact baza.
+- Cu `cotizatie_imparte_excedent`, confirmă mai întâi relația de familie din documente sau cu titularul și indică motivul. Un nume comun nu dovedește rudenia. Resurse verifică suprapunerea plății cu cardul cu plata ONCR și lipsa unei plăți naționale a destinatarului. Excedentul trebuie să acopere exact baza acestuia. Verifică ambele solduri și suma celor două alocări.
 
 Administratorii pot folosi `cotizatie_diagnostic` pentru a compara alocarea unei plăți cu cardul cu obligația de pe fișa activă. Verifică identitatea și perioada înainte de a cere `cotizatie_realocare`. Resurse mută integral alocarea pe fișa activă și păstrează fișa înlocuită ca istoric inactiv. Nu se creează o încasare suplimentară și nu se transferă conturi sau roluri. Verifică ambele solduri și singura alocare valabilă a încasării.
 

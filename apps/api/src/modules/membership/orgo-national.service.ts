@@ -36,6 +36,20 @@ const amount = (value: unknown): number | null => {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
 };
 
+export function nationalIntervals(
+  target: Pick<NationalTarget, 'startsOn' | 'endsOn'>,
+) {
+  const candidates = new Set([`${target.startsOn}_${target.endsOn}`]);
+  // Legacy local periods start in September; Orgo's annual fee starts in October.
+  const year = Number(target.startsOn.slice(0, 4));
+  if (
+    target.startsOn === `${year}-09-01` &&
+    target.endsOn === `${year + 1}-08-31`
+  )
+    candidates.add(`${year}-10-01_${year + 1}-09-30`);
+  return candidates;
+}
+
 export type NationalTarget = {
   orgoUserId: number;
   startsOn: string;
@@ -298,14 +312,7 @@ export class OrgoNationalService {
       );
       const productId = resourceId(product);
       const price = object(member.feeTenantProductPrice);
-      const candidates = new Set([`${target.startsOn}_${target.endsOn}`]);
-      // Legacy local periods start in September; Orgo's annual fee starts in October.
-      const year = Number(target.startsOn.slice(0, 4));
-      if (
-        target.startsOn === `${year}-09-01` &&
-        target.endsOn === `${year + 1}-08-31`
-      )
-        candidates.add(`${year}-10-01_${year + 1}-09-30`);
+      const candidates = nationalIntervals(target);
       let intervalId: string | undefined;
       const historyPath = `/api/v1/fee-history/tenant/${productId}?uid=${target.orgoUserId}`;
       const readPeriod = async () => {

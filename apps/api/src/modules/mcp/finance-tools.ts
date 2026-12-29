@@ -98,6 +98,40 @@ export class FinanceTools {
         },
         true,
       );
+      const correction = {
+        allocationId: uuid,
+        receiptId: uuid,
+        obligationId: uuid,
+        amountBani,
+        note: label,
+      };
+      r.write(
+        'cotizatie_corectie_extras',
+        'Corectează viramentul existent conform extrasului, cu exact 5 lei în minus și data identică sau următoare. Necesită credit ONCR integral.',
+        {
+          ...correction,
+          expectedAmountBani: amountBani,
+          expectedReceivedOn: date,
+          receivedOn: date,
+        },
+        (input) =>
+          Promise.resolve({
+            summary: input,
+            execute: () => m.correctBankReceipt(u, input),
+          }),
+        true,
+      );
+      r.write(
+        'cotizatie_imparte_excedent',
+        'Alocă excedentul confirmat la ONCR din plata cu cardul către alt membru al familiei. Verifică relația de familie înainte de apel și documentează motivul.',
+        { ...correction, targetObligationId: uuid },
+        (input) =>
+          Promise.resolve({
+            summary: input,
+            execute: () => m.splitCardExcess(u, input),
+          }),
+        true,
+      );
     }
     if (staff || recordFees)
       r.write(

@@ -243,14 +243,14 @@ async function main() {
     const reader = await open(read.tokens.access_token),
       client = await open(grant.tokens.access_token);
     const base = await client.listTools();
-    assert.equal(base.tools.length, 73);
+    assert.equal(base.tools.length, 75);
     assert(!base.tools.some((t) => t.name === 'dosare_adulti'));
     await pg.query('update users set central_member_admin=true where id=$1', [
       admin.id,
     ]);
     const { tools } = await client.listTools();
     console.log('Registered', tools.length, 'tools');
-    assert.equal(tools.length, 74);
+    assert.equal(tools.length, 76);
     const { RequestContext, MikroORM } = require('@mikro-orm/core');
     const { McpOperations } = require('../dist/modules/mcp/mcp-operations');
     const { McpOAuth } = require('../dist/modules/mcp/mcp-oauth');
@@ -287,6 +287,8 @@ async function main() {
               'cotizatie_verifica_oncr',
               'cotizatie_accepta_baza',
               'cotizatie_realocare',
+              'cotizatie_corectie_extras',
+              'cotizatie_imparte_excedent',
               'cotizatie_incasare',
               'cotizatie_alocare',
               'adeziune_incasare',
@@ -325,6 +327,8 @@ async function main() {
       'cotizatie_situatie_oncr',
       'cotizatie_accepta_baza',
       'cotizatie_realocare',
+      'cotizatie_corectie_extras',
+      'cotizatie_imparte_excedent',
       'cotizatie_diagnostic',
       'adeziune_incasare',
       'adeziune_alocare',
@@ -930,6 +934,213 @@ async function main() {
       JSON.stringify(events),
       /amountBani|note|reference|Membru sintetic/,
     );
+    {
+      const cycle = key(),
+        bank = key(),
+        source = key(),
+        dest = key(),
+        card = key(),
+        wire = key(),
+        checkout = key(),
+        cardAllocation = key(),
+        wireAllocation = key();
+      const orgo = 200000000 + admin.id * 3;
+      const previous = (
+        await pg.query(
+          'update membership_periods set active=false where active returning id',
+        )
+      ).rows;
+      await pg.query(
+        `insert into membership_periods(id,name,starts_on,ends_on,prices,active,created_at)
+         values($1,$2,'2033-09-01','2034-08-31',$3,true,now())`,
+        [
+          cycle,
+          key(),
+          {
+            normal: { nationalBani: 15000, totalBani: 30500, baseBani: 30000 },
+            fam2: { nationalBani: 7500, totalBani: 15500, baseBani: 15000 },
+          },
+        ],
+      );
+      for (const [i, id] of [bank, source, dest].entries()) {
+        await pg.query(
+          `insert into scout_members(id,orgo_id,name,status,profile,created_at,updated_at)
+          values($1,$2,$3,'active','{}',now(),now())`,
+          [key(), orgo + i, 'Test ' + i],
+        );
+        await pg.query(
+          `insert into membership_obligations(id,period_id,orgo_user_id,member_name,plan,total_bani,national_bani,national_direct_bani,national_direct_evidence,review_state,verification_note,created_at)
+          values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'test',now())`,
+          [
+            id,
+            cycle,
+            orgo + i,
+            'Test ' + i,
+            i === 2 ? 'fam2' : 'normal',
+            i === 2 ? 15500 : 30500,
+            i === 2 ? 7500 : 15000,
+            i === 0 ? 15000 : 0,
+            i === 0 ? '{}' : null,
+            i === 1 ? 'national_overlap' : null,
+          ],
+        );
+      }
+      await pg.query(
+        `insert into membership_checkouts(id,token_hash,period_id,obligation_id,identifier,identifier_kind,plan,amount_bani,provider,environment,state,terms_version,terms_accepted_at,created_at)
+        values ($1,$2,$3,$4,'test','orgo','normal',30500,'netopia','sandbox','succeeded','test',now(),now())`,
+        [checkout, key(), cycle, source],
+      );
+      for (const [id, method, amt, allocation, obligation] of [
+        [wire, 'bank', 15500, wireAllocation, bank],
+        [card, 'card', 30500, cardAllocation, source],
+      ]) {
+        await pg.query(
+          `insert into membership_receipts(id,period_id,checkout_id,amount_bani,method,received_on,note,reference,created_at)
+          values ($1,$2,$3,$4,$5,'2033-11-08','test',$6,now())`,
+          [id, cycle, id === card ? checkout : null, amt, method, key()],
+        );
+        await pg.query(
+          `insert into membership_allocations(id,receipt_id,obligation_id,amount_bani,note,created_at)
+          values ($1,$2,$3,$4,'test',now())`,
+          [allocation, id, obligation, amt],
+        );
+      }
+      const national = mod.get(OrgoNationalService);
+      const original = national.inspect;
+      let verified = false;
+      national.inspect = async (actor, target, delegated) => {
+        assert.equal(actor, admin.id);
+        assert.equal(delegated, false);
+        const paid = target.orgoUserId === orgo + 1 && verified;
+        return {
+          state: paid ? 'synced' : 'unknown',
+          evidence: {
+            intervalId: '2033-10-01_2034-09-30',
+            currency: 'RON',
+            reason: paid ? 'paid' : 'unpaid',
+            orgoPaidBani: paid ? 15000 : 0,
+            orgoDueBani: paid ? 0 : target.amountBani,
+          },
+        };
+      };
+      const correct = 'cotizatie_corectie_extras',
+        split = 'cotizatie_imparte_excedent';
+      const correction = {
+        obligationId: bank,
+        receiptId: wire,
+        allocationId: wireAllocation,
+        expectedReceivedOn: '2033-11-08',
+        receivedOn: '2033-11-09',
+        expectedAmountBani: 15500,
+        amountBani: 15000,
+        note: 'Test',
+        requestKey: key(),
+      };
+      const share = {
+        obligationId: source,
+        receiptId: card,
+        allocationId: cardAllocation,
+        targetObligationId: dest,
+        amountBani: 15000,
+        note: 'Test',
+        requestKey: key(),
+      };
+      const blocked = async (name, args) =>
+        assert.equal(
+          (await call(client, name, { ...args, requestKey: key() })).status,
+          'failed',
+        );
+      await blocked(correct, { ...correction, amountBani: 14500 });
+      await blocked(correct, {
+        ...correction,
+        expectedReceivedOn: '2033-11-09',
+      });
+      await blocked(split, share);
+      verified = true;
+      await blocked(split, { ...share, targetObligationId: bank });
+      for (const [name, args] of [
+        [correct, correction],
+        [split, share],
+      ]) {
+        const op = await call(client, name, args);
+        assert.equal(op.status, 'done', name);
+        assert.equal(op.result.id, args.receiptId);
+        assert.equal(
+          (await call(client, name, args)).operationId,
+          op.operationId,
+        );
+        await blocked(name, args);
+        const events = (
+          await pg.query(
+            "select metadata from app_audit_entries where entity_id=$1 and metadata->>'mcpOperationId'=$2",
+            [args.receiptId, op.operationId],
+          )
+        ).rows;
+        assert.equal(events.length, 1);
+        assert.equal(
+          events[0].metadata.before.allocatedBani,
+          name === correct ? 15500 : 30500,
+        );
+        assert.equal(
+          events[0].metadata.after.allocatedBani,
+          name === correct ? 15000 : 15500,
+        );
+      }
+      assert.deepEqual(
+        (
+          await pg.query(
+            'select id,amount_bani,received_on from membership_receipts where period_id=$1 order by method',
+            [cycle],
+          )
+        ).rows,
+        [
+          { id: wire, amount_bani: 15000, received_on: '2033-11-09' },
+          { id: card, amount_bani: 30500, received_on: '2033-11-08' },
+        ],
+      );
+      assert.deepEqual(
+        (
+          await pg.query(
+            `select o.total_bani,o.national_direct_bani,a.amount_bani,a.receipt_id,o.review_state
+        from membership_obligations o join membership_allocations a on a.obligation_id=o.id and not a.reversed
+        where o.period_id=$1 order by o.orgo_user_id`,
+            [cycle],
+          )
+        ).rows,
+        [
+          {
+            total_bani: 30000,
+            national_direct_bani: 15000,
+            amount_bani: 15000,
+            receipt_id: wire,
+            review_state: null,
+          },
+          {
+            total_bani: 30500,
+            national_direct_bani: 15000,
+            amount_bani: 15500,
+            receipt_id: card,
+            review_state: null,
+          },
+          {
+            total_bani: 15000,
+            national_direct_bani: 0,
+            amount_bani: 15000,
+            receipt_id: card,
+            review_state: null,
+          },
+        ],
+      );
+      national.inspect = original;
+      await pg.query('update membership_periods set active=false where id=$1', [
+        cycle,
+      ]);
+      for (const { id } of previous)
+        await pg.query(
+          'update membership_periods set active=true where id=$1',
+          [id],
+        );
+    }
     const changed = await prepare();
     const wrongClient = await post(
       '/account',
